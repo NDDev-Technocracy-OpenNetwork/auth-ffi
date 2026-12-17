@@ -20,7 +20,9 @@ fn cbindgen_header_matches_committed_include() {
 
     let mut generated = Vec::new();
     bindings.write(&mut generated);
-    let generated_str = String::from_utf8(generated).expect("generated header is UTF-8");
+    let generated_str = String::from_utf8(generated)
+        .expect("generated header is UTF-8")
+        .replace("\r\n", "\n");
 
     if std::env::var_os("NDDEV_UPDATE_HEADER").is_some() {
         if let Some(parent) = header_path.parent() {
@@ -30,12 +32,14 @@ fn cbindgen_header_matches_committed_include() {
         return;
     }
 
-    let committed = fs::read_to_string(&header_path).unwrap_or_else(|e| {
-        panic!(
-            "failed to read committed header {}: {e}",
-            header_path.display()
-        )
-    });
+    let committed = fs::read_to_string(&header_path)
+        .unwrap_or_else(|e| {
+            panic!(
+                "failed to read committed header {}: {e}",
+                header_path.display()
+            )
+        })
+        .replace("\r\n", "\n");
     assert_eq!(
         committed, generated_str,
         "include/nddev_auth.h is out of sync with crates/auth-ffi; regenerate with NDDEV_UPDATE_HEADER=1 cargo test -p nddev-auth-ffi --test header_sync"

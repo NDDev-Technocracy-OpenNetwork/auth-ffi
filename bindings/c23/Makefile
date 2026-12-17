@@ -1,7 +1,8 @@
 CC ?= gcc
 ROOT := ../..
 DIST_DIR ?= $(ROOT)/dist
-CFLAGS := -std=c23 -Wall -Wextra -Werror -pedantic -O2 -I$(DIST_DIR)/include
+C23_FLAG := $(shell $(CC) -std=c23 -x c -E - </dev/null >/dev/null 2>&1 && echo -std=c23 || echo -std=c2x)
+CFLAGS := $(C23_FLAG) -Wall -Wextra -Werror -pedantic -O2 -I$(DIST_DIR)/include
 UNAME_S := $(shell uname -s)
 
 ifeq ($(UNAME_S),Darwin)

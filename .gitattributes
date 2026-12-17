@@ -1,0 +1,21 @@
+* text=auto
+
+*.h text eol=lf
+*.hpp text eol=lf
+*.c text eol=lf
+*.cpp text eol=lf
+*.rs text eol=lf
+*.R text eol=lf
+*.mojo text eol=lf
+*.sh text eol=lf
+*.json text eol=lf
+*.toml text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+Makefile text eol=lf
+Makevars text eol=lf
+Makevars.win text eol=lf
+DESCRIPTION text eol=lf
+NAMESPACE text eol=lf
+LICENSE* text eol=lf

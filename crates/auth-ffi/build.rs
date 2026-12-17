@@ -1,20 +1,17 @@
 use std::env;
-use std::path::PathBuf;
 
 fn main() {
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
-    let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
-    let exports_map = manifest_dir.join("exports.map");
-    println!("cargo:rerun-if-changed={}", exports_map.display());
     println!("cargo:rerun-if-changed=build.rs");
 
     match target_os.as_str() {
         "linux" => {
+            // Rust's cdylib target emits its own anonymous --version-script exporting only
+            // #[unsafe(no_mangle)] pub extern "C" symbols. Avoid passing a second
+            // --version-script (which GNU ld.bfd rejects on aarch64/x86_64) and hide any
+            // static archive symbols with --exclude-libs,ALL.
             println!("cargo:rustc-cdylib-link-arg=-Wl,-soname,libnddev_auth_verify.so.1");
-            println!(
-                "cargo:rustc-cdylib-link-arg=-Wl,--version-script={}",
-                exports_map.display()
-            );
+            println!("cargo:rustc-cdylib-link-arg=-Wl,--exclude-libs,ALL");
         }
         "macos" => {
             println!(

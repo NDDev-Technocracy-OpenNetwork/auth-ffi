@@ -125,7 +125,7 @@ int main(int argc, char** argv) {
     {
         const uint64_t raw = v_moved.raw_handle();
         std::atomic<size_t> verified_ok{0};
-        std::vector<std::jthread> workers;
+        std::vector<std::thread> workers;
         workers.reserve(6);
         for (int i = 0; i < 6; ++i) {
             workers.emplace_back([raw, &tok_min, &verified_ok]() {
@@ -153,6 +153,9 @@ int main(int argc, char** argv) {
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
         assert(v_moved.close() == Status::Ok);
+        for (auto& worker : workers) {
+            worker.join();
+        }
         // Idempotent second close on RAII wrapper
         assert(v_moved.close() == Status::Ok);
     }
