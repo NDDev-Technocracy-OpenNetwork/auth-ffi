@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 OR MIT
+# SPDX-License-Identifier: Apache-2.0
 """
 Conformance smoke test for the Mojo 1.2/1.3 `AuthVerifier` binding.
 

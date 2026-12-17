@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 OR MIT
+# SPDX-License-Identifier: Apache-2.0
 # Usage: Rscript bindings/r/tests/test_nddev_auth.R <jwks_primary.json> <live_vectors.json>
 
 args <- commandArgs(trailingOnly = TRUE)

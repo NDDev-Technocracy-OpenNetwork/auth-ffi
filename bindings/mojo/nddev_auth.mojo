@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0 OR MIT
+# SPDX-License-Identifier: Apache-2.0
 """
 Mojo 1.2/1.3 CPU host binding for `libnddev_auth_verify` (`nddev_auth_v1_*`).
 
