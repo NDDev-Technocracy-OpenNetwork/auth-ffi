@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "name": "empty_keys",
+      "raw_json": "{\"keys\":[]}"
+    },
+    {
+      "name": "duplicate_kid",
+      "raw_json": "{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k1\",\"x\":\"d3bocLkzVPKgskwj8qNsxOgOIjIYwbl5Jv3QGDlqK5s\"},{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k1\",\"x\":\"d3bocLkzVPKgskwj8qNsxOgOIjIYwbl5Jv3QGDlqK5s\"}]}"
+    },
+    {
+      "name": "private_d_field",
+      "raw_json": "{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k1\",\"x\":\"d3bocLkzVPKgskwj8qNsxOgOIjIYwbl5Jv3QGDlqK5s\",\"d\":\"d3bocLkzVPKgskwj8qNsxOgOIjIYwbl5Jv3QGDlqK5s\"}]}"
+    },
+    {
+      "name": "weak_small_order_point",
+      "raw_json": "{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"w1\",\"x\":\"AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}]}"
+    },
+    {
+      "name": "wrong_crv_ed448",
+      "raw_json": "{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed448\",\"kid\":\"k1\",\"x\":\"d3bocLkzVPKgskwj8qNsxOgOIjIYwbl5Jv3QGDlqK5s\"}]}"
+    },
+    {
+      "name": "wrong_kty_rsa",
+      "raw_json": "{\"keys\":[{\"kty\":\"RSA\",\"crv\":\"Ed25519\",\"kid\":\"k1\",\"x\":\"d3bocLkzVPKgskwj8qNsxOgOIjIYwbl5Jv3QGDlqK5s\"}]}"
+    },
+    {
+      "name": "wrong_alg_rs256",
+      "raw_json": "{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k1\",\"alg\":\"RS256\",\"x\":\"d3bocLkzVPKgskwj8qNsxOgOIjIYwbl5Jv3QGDlqK5s\"}]}"
+    },
+    {
+      "name": "wrong_use_enc",
+      "raw_json": "{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k1\",\"use\":\"enc\",\"x\":\"d3bocLkzVPKgskwj8qNsxOgOIjIYwbl5Jv3QGDlqK5s\"}]}"
+    },
+    {
+      "name": "wrong_key_ops_sign",
+      "raw_json": "{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k1\",\"key_ops\":[\"sign\"],\"x\":\"d3bocLkzVPKgskwj8qNsxOgOIjIYwbl5Jv3QGDlqK5s\"}]}"
+    },
+    {
+      "name": "duplicate_json_key",
+      "raw_json": "{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k1\",\"kid\":\"k2\",\"x\":\"d3bocLkzVPKgskwj8qNsxOgOIjIYwbl5Jv3QGDlqK5s\"}]}"
+    },
+    {
+      "name": "non_canonical_x_padding",
+      "raw_json": "{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k1\",\"x\":\"d3bocLkzVPKgskwj8qNsxOgOIjIYwbl5Jv3QGDlqK5s=\"}]}"
+    },
+    {
+      "name": "wrong_x_length",
+      "raw_json": "{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"kid\":\"k1\",\"x\":\"AAAA\"}]}"
+    }
+  ]
+}

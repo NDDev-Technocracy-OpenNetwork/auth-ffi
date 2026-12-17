@@ -1,0 +1,27 @@
+{
+  "generation": 2,
+  "keys": [
+    {
+      "alg": "EdDSA",
+      "crv": "Ed25519",
+      "key_ops": [
+        "verify"
+      ],
+      "kid": "k1",
+      "kty": "OKP",
+      "use": "sig",
+      "x": "d3bocLkzVPKgskwj8qNsxOgOIjIYwbl5Jv3QGDlqK5s"
+    },
+    {
+      "alg": "EdDSA",
+      "crv": "Ed25519",
+      "key_ops": [
+        "verify"
+      ],
+      "kid": "k2",
+      "kty": "OKP",
+      "use": "sig",
+      "x": "i7BOHBuD3d8xH1vN33xQ7ePAgC9H7HluKhMc9BKY2fM"
+    }
+  ]
+}

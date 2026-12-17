@@ -1,0 +1,6 @@
+useDynLib(nddevauth, .registration = TRUE, .fixes = "C_")
+export(nddev_auth_abi_version)
+export(nddev_auth_open)
+export(nddev_auth_refresh)
+export(nddev_auth_verify)
+export(nddev_auth_close)

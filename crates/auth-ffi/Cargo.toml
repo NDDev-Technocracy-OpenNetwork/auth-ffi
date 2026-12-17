@@ -1,0 +1,35 @@
+[package]
+name = "nddev-auth-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Zero-OpenSSL C-ABI Ed25519 (EdDSA) at+jwt and JWKS verifier for C23, C++23, R, and Mojo"
+
+[lib]
+name = "nddev_auth_verify"
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[dependencies]
+arc-swap.workspace = true
+http.workspace = true
+nddev-auth-verifier-core = { path = "../auth-verifier-core" }
+reqwest.workspace = true
+rustls.workspace = true
+rustls-pki-types.workspace = true
+tokio.workspace = true
+webpki-roots.workspace = true
+
+[dev-dependencies]
+base64.workspace = true
+cbindgen.workspace = true
+ed25519-dalek.workspace = true
+rcgen.workspace = true
+serde_json.workspace = true
+tokio-rustls.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,20 @@
+{
+  "keys": [
+    {
+      "kid": "k1",
+      "public_x_b64url": "d3bocLkzVPKgskwj8qNsxOgOIjIYwbl5Jv3QGDlqK5s",
+      "seed_b64url": "EBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8"
+    },
+    {
+      "kid": "k2",
+      "public_x_b64url": "i7BOHBuD3d8xH1vN33xQ7ePAgC9H7HluKhMc9BKY2fM",
+      "seed_b64url": "MDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSElKS0xNTk8"
+    },
+    {
+      "kid": "k-unknown",
+      "public_x_b64url": "0uuZO2MUNSjnDc3H65yiEBDddpvpUlDCxbq_rRXUWOI",
+      "seed_b64url": "kJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq8"
+    }
+  ],
+  "warning": "SYNTHETIC NON-SECRET TEST SEEDS FOR PUBLIC CONFORMANCE VECTORS ONLY"
+}
