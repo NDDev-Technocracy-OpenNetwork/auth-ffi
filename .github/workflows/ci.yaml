@@ -1,0 +1,151 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-x86_64-gate:
+    name: Linux x86_64 Gate (Rust + Header + Zero-OpenSSL + C23/C++23)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify toolchain
+        run: |
+          rustc --version
+          cargo --version
+          gcc --version | head -n 1
+          g++ --version | head -n 1
+
+      - name: Run Rust unit, conformance, header-sync, FFI, and HTTPS tests
+        run: cargo test --workspace --locked
+
+      - name: Run Clippy with -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Verify zero OpenSSL, native-tls, and ring in runtime dependency tree
+        run: |
+          tree_out="$(cargo tree -p nddev-auth-ffi -e normal --locked)"
+          echo "$tree_out"
+          if echo "$tree_out" | grep -E 'openssl-sys|native-tls|\bring\b'; then
+            echo "ERROR: Prohibited TLS dependency found in nddev-auth-ffi!" >&2
+            exit 1
+          fi
+
+      - name: Build release cdylib and stage SONAME artifacts
+        run: |
+          cargo build --release -p nddev-auth-ffi --locked
+          ./scripts/stage-artifacts.sh release dist
+
+      - name: Verify ELF SONAME, zero libssl/libcrypto, and strict symbol allowlist
+        run: |
+          readelf -d dist/lib/libnddev_auth_verify.so.1
+          if readelf -d dist/lib/libnddev_auth_verify.so.1 | grep -Ei 'libssl|libcrypto'; then
+            echo "ERROR: OpenSSL dynamic dependency detected!" >&2
+            exit 1
+          fi
+          readelf -d dist/lib/libnddev_auth_verify.so.1 | grep -F '[libnddev_auth_verify.so.1]'
+          exported="$(readelf --dyn-syms -W dist/lib/libnddev_auth_verify.so.1 | awk '$5 == "GLOBAL" && $7 != "UND" {print $8}' | sort)"
+          expected="$(printf '%s\n' nddev_auth_v1_abi_version nddev_auth_v1_close nddev_auth_v1_open nddev_auth_v1_refresh nddev_auth_v1_verify)"
+          if [ "$exported" != "$expected" ]; then
+            echo "ERROR: Unexpected exported symbols:" >&2
+            echo "$exported" >&2
+            exit 1
+          fi
+
+      - name: Build and run C23 binding test
+        run: make -C bindings/c23 test
+
+      - name: Build and run C++23 binding test
+        run: make -C bindings/cpp23 test
+
+  native-matrix:
+    name: Native Matrix (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            shell: bash
+          - os: macos-15
+            target: aarch64-apple-darwin
+            shell: bash
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+            shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Rust test suite
+        shell: ${{ matrix.shell }}
+        run: cargo test --workspace --locked
+
+      - name: Build release cdylib
+        shell: ${{ matrix.shell }}
+        run: cargo build --release -p nddev-auth-ffi --locked
+
+      - name: Verify zero OpenSSL and run C23/C++23 tests (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          ./scripts/stage-artifacts.sh release dist
+          if [ "$(uname -s)" = "Darwin" ]; then
+            otool -L dist/lib/libnddev_auth_verify.1.dylib
+            if otool -L dist/lib/libnddev_auth_verify.1.dylib | grep -Ei 'libssl|libcrypto'; then
+              echo "ERROR: OpenSSL dynamic dependency detected!" >&2
+              exit 1
+            fi
+            make -C bindings/c23 CC=clang test
+            make -C bindings/cpp23 CXX=clang++ test
+          else
+            readelf -d dist/lib/libnddev_auth_verify.so.1
+            if readelf -d dist/lib/libnddev_auth_verify.so.1 | grep -Ei 'libssl|libcrypto'; then
+              echo "ERROR: OpenSSL dynamic dependency detected!" >&2
+              exit 1
+            fi
+            make -C bindings/c23 test
+            make -C bindings/cpp23 test
+          fi
+
+      - name: Verify zero OpenSSL and run C/C++23 tests (Windows MSVC)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/include, dist/lib | Out-Null
+          Copy-Item include/nddev_auth.h dist/include/nddev_auth.h
+          Copy-Item target/release/nddev_auth_verify.dll dist/lib/nddev_auth_verify.dll
+          Copy-Item target/release/nddev_auth_verify.dll.lib dist/lib/nddev_auth_verify.dll.lib
+
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -property installationPath
+          $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat"
+
+          cmd /c "`"$vcvars`" && dumpbin /DEPENDENTS dist\lib\nddev_auth_verify.dll" | Tee-Object -Variable dumpOut
+          if ($dumpOut -match "libssl|libcrypto|ssleay|libeay") {
+            throw "OpenSSL dynamic dependency detected on Windows!"
+          }
+
+          cargo run -p nddev-auth-verifier-core --example generate_vectors -- --live live_vectors.json
+          cmd /c "`"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I dist\include bindings\c23\test_nddev_auth.c /Fe:test_c23.exe /link dist\lib\nddev_auth_verify.dll.lib"
+          cmd /c "`"$vcvars`" && cl /nologo /EHsc /W4 /WX /std:c++latest /I bindings\cpp23\include /I dist\include bindings\cpp23\test_nddev_auth.cpp /Fe:test_cpp23.exe /link dist\lib\nddev_auth_verify.dll.lib"
+
+          $env:PATH = "$(Resolve-Path dist\lib);$env:PATH"
+          .\test_c23.exe vectors\v1\jwks_primary.json vectors\v1\jwks_rotated.json live_vectors.json (Resolve-Path dist\lib\nddev_auth_verify.dll)
+          .\test_cpp23.exe vectors\v1\jwks_primary.json vectors\v1\jwks_rotated.json live_vectors.json

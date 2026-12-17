@@ -1,0 +1,168 @@
+/* SPDX-License-Identifier: Apache-2.0 OR MIT */
+#define R_NO_REMAP
+#include <R.h>
+#include <Rinternals.h>
+#include <R_ext/Rdynload.h>
+
+#include <limits.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "nddev_auth.h"
+
+typedef struct {
+    uint64_t handle;
+} nddev_auth_r_box_t;
+
+static SEXP nddev_auth_tag(void) {
+    return Rf_install("nddev_auth_v1_handle");
+}
+
+static void nddev_auth_r_close_box(SEXP ext) {
+    if (TYPEOF(ext) != EXTPTRSXP) {
+        return;
+    }
+    nddev_auth_r_box_t *box = (nddev_auth_r_box_t *)R_ExternalPtrAddr(ext);
+    if (box != NULL) {
+        if (box->handle != 0) {
+            uint64_t h = box->handle;
+            box->handle = 0;
+            (void)nddev_auth_v1_close(h);
+        }
+        free(box);
+        R_ClearExternalPtr(ext);
+    }
+}
+
+static nddev_auth_r_box_t *extract_box(SEXP ext) {
+    if (TYPEOF(ext) != EXTPTRSXP || R_ExternalPtrTag(ext) != nddev_auth_tag()) {
+        Rf_error("expected a valid nddev_auth_v1_handle external pointer");
+    }
+    return (nddev_auth_r_box_t *)R_ExternalPtrAddr(ext);
+}
+
+static int checked_raw_len(SEXP raw_vec, const uint8_t **out_ptr, size_t *out_len) {
+    if (TYPEOF(raw_vec) != RAWSXP) {
+        return 0;
+    }
+    R_xlen_t rlen = XLENGTH(raw_vec);
+    if (rlen <= 0 || (uint64_t)rlen > (uint64_t)SIZE_MAX) {
+        return 0;
+    }
+    *out_ptr = (const uint8_t *)RAW(raw_vec);
+    *out_len = (size_t)rlen;
+    return 1;
+}
+
+static SEXP r_nddev_auth_abi_version(void) {
+    uint32_t ver = nddev_auth_v1_abi_version();
+    return Rf_ScalarInteger((int)ver);
+}
+
+static SEXP r_nddev_auth_open(SEXP policy_raw) {
+    const uint8_t *policy_ptr = NULL;
+    size_t policy_len = 0;
+    if (!checked_raw_len(policy_raw, &policy_ptr, &policy_len)) {
+        Rf_error("policy must be a non-empty raw vector");
+    }
+
+    uint64_t handle = 0;
+    int32_t status = nddev_auth_v1_open(policy_ptr, policy_len, &handle);
+    if (status != NDDEV_AUTH_STATUS_OK || handle == 0) {
+        Rf_error("nddev_auth_v1_open failed with status %d", (int)status);
+    }
+
+    nddev_auth_r_box_t *box = (nddev_auth_r_box_t *)malloc(sizeof(nddev_auth_r_box_t));
+    if (box == NULL) {
+        (void)nddev_auth_v1_close(handle);
+        Rf_error("out of memory allocating verifier handle wrapper");
+    }
+    box->handle = handle;
+
+    SEXP ext = PROTECT(R_MakeExternalPtr(box, nddev_auth_tag(), R_NilValue));
+    R_RegisterCFinalizerEx(ext, nddev_auth_r_close_box, TRUE);
+    UNPROTECT(1);
+    return ext;
+}
+
+static SEXP r_nddev_auth_refresh(SEXP ext) {
+    nddev_auth_r_box_t *box = extract_box(ext);
+    if (box == NULL || box->handle == 0) {
+        return Rf_ScalarInteger(NDDEV_AUTH_STATUS_INVALID_HANDLE);
+    }
+    int32_t status = nddev_auth_v1_refresh(box->handle);
+    return Rf_ScalarInteger((int)status);
+}
+
+static SEXP r_nddev_auth_verify(SEXP ext, SEXP jwt_raw) {
+    nddev_auth_r_box_t *box = extract_box(ext);
+    const uint8_t *jwt_ptr = NULL;
+    size_t jwt_len = 0;
+    if (!checked_raw_len(jwt_raw, &jwt_ptr, &jwt_len)) {
+        Rf_error("jwt must be a non-empty raw vector");
+    }
+
+    int32_t status = NDDEV_AUTH_STATUS_INVALID_HANDLE;
+    uint8_t stack_buf[NDDEV_AUTH_V1_MAX_OUTPUT_BYTES];
+    size_t written = 0;
+
+    if (box != NULL && box->handle != 0) {
+        status = nddev_auth_v1_verify(
+            box->handle,
+            jwt_ptr,
+            jwt_len,
+            stack_buf,
+            sizeof(stack_buf),
+            &written);
+    }
+
+    SEXP result = PROTECT(Rf_allocVector(VECSXP, 2));
+    SEXP names = PROTECT(Rf_allocVector(STRSXP, 2));
+    SET_STRING_ELT(names, 0, Rf_mkChar("status"));
+    SET_STRING_ELT(names, 1, Rf_mkChar("claims"));
+    Rf_setAttrib(result, R_NamesSymbol, names);
+
+    SET_VECTOR_ELT(result, 0, Rf_ScalarInteger((int)status));
+    if (status == NDDEV_AUTH_STATUS_OK && written <= sizeof(stack_buf)) {
+        SEXP out_raw = PROTECT(Rf_allocVector(RAWSXP, (R_xlen_t)written));
+        if (written > 0) {
+            memcpy(RAW(out_raw), stack_buf, written);
+        }
+        SET_VECTOR_ELT(result, 1, out_raw);
+        UNPROTECT(1);
+    } else {
+        SET_VECTOR_ELT(result, 1, R_NilValue);
+    }
+
+    UNPROTECT(2);
+    return result;
+}
+
+static SEXP r_nddev_auth_close(SEXP ext) {
+    nddev_auth_r_box_t *box = extract_box(ext);
+    if (box == NULL || box->handle == 0) {
+        return Rf_ScalarInteger(NDDEV_AUTH_STATUS_INVALID_HANDLE);
+    }
+    uint64_t h = box->handle;
+    box->handle = 0;
+    int32_t status = nddev_auth_v1_close(h);
+    free(box);
+    R_ClearExternalPtr(ext);
+    return Rf_ScalarInteger((int)status);
+}
+
+static const R_CallMethodDef CallEntries[] = {
+    {"r_nddev_auth_abi_version", (DL_FUNC)&r_nddev_auth_abi_version, 0},
+    {"r_nddev_auth_open",        (DL_FUNC)&r_nddev_auth_open,        1},
+    {"r_nddev_auth_refresh",     (DL_FUNC)&r_nddev_auth_refresh,     1},
+    {"r_nddev_auth_verify",      (DL_FUNC)&r_nddev_auth_verify,      2},
+    {"r_nddev_auth_close",       (DL_FUNC)&r_nddev_auth_close,       1},
+    {NULL, NULL, 0}
+};
+
+void R_init_nddevauth(DllInfo *dll) {
+    R_registerRoutines(dll, NULL, CallEntries, NULL, NULL);
+    R_useDynamicSymbols(dll, FALSE);
+    R_forceSymbols(dll, TRUE);
+}

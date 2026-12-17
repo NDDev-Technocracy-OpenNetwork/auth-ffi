@@ -1,0 +1,3 @@
+NDDEV_AUTH_PREFIX ?= ../../../dist
+PKG_CPPFLAGS = -I"$(NDDEV_AUTH_PREFIX)/include"
+PKG_LIBS = -L"$(NDDEV_AUTH_PREFIX)/lib" -lnddev_auth_verify -Wl,-rpath,"$(NDDEV_AUTH_PREFIX)/lib"

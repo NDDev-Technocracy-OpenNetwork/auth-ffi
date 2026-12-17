@@ -1,0 +1,10 @@
+{
+    global:
+        nddev_auth_v1_abi_version;
+        nddev_auth_v1_open;
+        nddev_auth_v1_refresh;
+        nddev_auth_v1_verify;
+        nddev_auth_v1_close;
+    local:
+        *;
+};

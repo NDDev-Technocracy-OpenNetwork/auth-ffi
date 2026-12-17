@@ -1,0 +1,133 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Release (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            ext: tar.gz
+            shell: bash
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            ext: tar.gz
+            shell: bash
+          - os: macos-15
+            target: aarch64-apple-darwin
+            ext: tar.gz
+            shell: bash
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+            ext: zip
+            shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test workspace
+        shell: ${{ matrix.shell }}
+        run: cargo test --workspace --locked
+
+      - name: Build release cdylib
+        shell: ${{ matrix.shell }}
+        run: cargo build --release -p nddev-auth-ffi --locked
+
+      - name: Package Unix archive
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          PKG_DIR="auth-ffi-${TAG}-${{ matrix.target }}"
+          ./scripts/stage-artifacts.sh release "${PKG_DIR}"
+          cp LICENSE-APACHE LICENSE-MIT README.md "${PKG_DIR}/"
+          cp -r vectors "${PKG_DIR}/vectors"
+          if [ "$(uname -s)" = "Darwin" ]; then
+            if otool -L "${PKG_DIR}/lib/libnddev_auth_verify.1.dylib" | grep -Ei 'libssl|libcrypto'; then
+              echo "ERROR: OpenSSL dependency detected!" >&2
+              exit 1
+            fi
+          else
+            if readelf -d "${PKG_DIR}/lib/libnddev_auth_verify.so.1" | grep -Ei 'libssl|libcrypto'; then
+              echo "ERROR: OpenSSL dependency detected!" >&2
+              exit 1
+            fi
+          fi
+          mkdir -p release-assets
+          tar -czf "release-assets/${PKG_DIR}.tar.gz" "${PKG_DIR}"
+
+      - name: Package Windows archive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $pkgDir = "auth-ffi-${tag}-${{ matrix.target }}"
+          New-Item -ItemType Directory -Force -Path "$pkgDir/include", "$pkgDir/lib", "release-assets" | Out-Null
+          Copy-Item include/nddev_auth.h "$pkgDir/include/nddev_auth.h"
+          Copy-Item target/release/nddev_auth_verify.dll "$pkgDir/lib/nddev_auth_verify.dll"
+          Copy-Item target/release/nddev_auth_verify.dll.lib "$pkgDir/lib/nddev_auth_verify.dll.lib"
+          Copy-Item LICENSE-APACHE, LICENSE-MIT, README.md "$pkgDir/"
+          Copy-Item -Recurse vectors "$pkgDir/vectors"
+          Compress-Archive -Path $pkgDir -DestinationPath "release-assets/${pkgDir}.zip"
+
+      - name: Upload target archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.target }}
+          path: release-assets/*
+          if-no-files-found: error
+
+  publish:
+    name: Attest and Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download all target artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release-bundle
+          pattern: release-*
+          merge-multiple: true
+
+      - name: Copy standalone C23 header and generate SHA-256 checksums
+        run: |
+          cp include/nddev_auth.h release-bundle/nddev_auth.h
+          (cd release-bundle && sha256sum auth-ffi-* nddev_auth.h > SHA256SUMS.txt)
+          cat release-bundle/SHA256SUMS.txt
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release-bundle/*
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release-bundle/* \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes
