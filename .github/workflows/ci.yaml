@@ -138,20 +138,20 @@ jobs:
           $vsPath = & $vswhere -latest -property installationPath
           $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat"
 
-          cmd /c "`"$vcvars`" && dumpbin /DEPENDENTS dist\lib\nddev_auth_verify.dll" | Tee-Object -Variable dumpOut
+          cmd /c "call `"$vcvars`" && dumpbin /DEPENDENTS dist\lib\nddev_auth_verify.dll" | Tee-Object -Variable dumpOut
           if ($LASTEXITCODE -ne 0) { throw "dumpbin failed with exit code $LASTEXITCODE" }
           if ($dumpOut -match "libssl|libcrypto|ssleay|libeay") {
             throw "OpenSSL dynamic dependency detected on Windows!"
           }
 
-          cargo run -p nddev-auth-verifier-core --example generate_vectors -- --live live_vectors.json
-          if ($LASTEXITCODE -ne 0) { throw "vector generation failed" }
-
-          cmd /c "`"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I dist\include bindings\c23\test_nddev_auth.c /Fe:test_c23.exe /link dist\lib\nddev_auth_verify.dll.lib"
+          cmd /c "call `"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I dist\include bindings\c23\test_nddev_auth.c /Fe:test_c23.exe /link dist\lib\nddev_auth_verify.dll.lib"
           if ($LASTEXITCODE -ne 0) { throw "C23 MSVC build failed" }
 
-          cmd /c "`"$vcvars`" && cl /nologo /EHsc /W4 /WX /std:c++latest /I bindings\cpp23\include /I dist\include bindings\cpp23\test_nddev_auth.cpp /Fe:test_cpp23.exe /link dist\lib\nddev_auth_verify.dll.lib"
+          cmd /c "call `"$vcvars`" && cl /nologo /EHsc /W4 /WX /std:c++latest /I bindings\cpp23\include /I dist\include bindings\cpp23\test_nddev_auth.cpp /Fe:test_cpp23.exe /link dist\lib\nddev_auth_verify.dll.lib"
           if ($LASTEXITCODE -ne 0) { throw "C++23 MSVC build failed" }
+
+          cargo run --locked -p nddev-auth-verifier-core --example generate_vectors -- --live live_vectors.json
+          if ($LASTEXITCODE -ne 0) { throw "vector generation failed" }
 
           $env:PATH = "$(Resolve-Path dist\lib);$env:PATH"
           .\test_c23.exe vectors\v1\jwks_primary.json vectors\v1\jwks_rotated.json live_vectors.json (Resolve-Path dist\lib\nddev_auth_verify.dll)
