@@ -80,13 +80,10 @@ jobs:
         include:
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
-            shell: bash
           - os: macos-15
             target: aarch64-apple-darwin
-            shell: bash
           - os: windows-2025
             target: x86_64-pc-windows-msvc
-            shell: pwsh
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,11 +91,9 @@ jobs:
           persist-credentials: false
 
       - name: Run Rust test suite
-        shell: ${{ matrix.shell }}
         run: cargo test --workspace --locked
 
       - name: Build release cdylib
-        shell: ${{ matrix.shell }}
         run: cargo build --release -p nddev-auth-ffi --locked
 
       - name: Verify zero OpenSSL and run C23/C++23 tests (Unix)

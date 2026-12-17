@@ -20,19 +20,15 @@ jobs:
           - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             ext: tar.gz
-            shell: bash
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             ext: tar.gz
-            shell: bash
           - os: macos-15
             target: aarch64-apple-darwin
             ext: tar.gz
-            shell: bash
           - os: windows-2025
             target: x86_64-pc-windows-msvc
             ext: zip
-            shell: pwsh
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,11 +36,9 @@ jobs:
           persist-credentials: false
 
       - name: Test workspace
-        shell: ${{ matrix.shell }}
         run: cargo test --workspace --locked
 
       - name: Build release cdylib
-        shell: ${{ matrix.shell }}
         run: cargo build --release -p nddev-auth-ffi --locked
 
       - name: Verify and package Unix archive
