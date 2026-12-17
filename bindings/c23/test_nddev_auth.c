@@ -1,4 +1,6 @@
-#define _POSIX_C_SOURCE 200809L
+#ifndef _WIN32
+#  define _POSIX_C_SOURCE 200809L
+#endif
 
 #include <assert.h>
 #include <stdint.h>
@@ -19,8 +21,13 @@
 #endif
 
 static char *read_file_all(const char *path, size_t *out_len) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = NULL;
+#ifdef _MSC_VER
+    if (fopen_s(&f, path, "rb") != 0 || !f) {
+#else
+    f = fopen(path, "rb");
     if (!f) {
+#endif
         fprintf(stderr, "failed to open %s\n", path);
         exit(1);
     }
@@ -142,9 +149,14 @@ static void test_dynamic_load(const char *lib_path) {
     HMODULE lib = LoadLibraryA(lib_path);
     assert(lib != NULL);
     typedef uint32_t (*abi_fn_t)(void);
-    abi_fn_t fn = (abi_fn_t)(void *)GetProcAddress(lib, "nddev_auth_v1_abi_version");
-    assert(fn != NULL);
-    assert(fn() == NDDEV_AUTH_V1_ABI_VERSION);
+    FARPROC sym = GetProcAddress(lib, "nddev_auth_v1_abi_version");
+    assert(sym != NULL);
+    union {
+        FARPROC raw;
+        abi_fn_t fn;
+    } proc;
+    proc.raw = sym;
+    assert(proc.fn() == NDDEV_AUTH_V1_ABI_VERSION);
     FreeLibrary(lib);
 #else
     void *lib = dlopen(lib_path, RTLD_NOW | RTLD_LOCAL);

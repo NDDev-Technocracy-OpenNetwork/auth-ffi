@@ -243,6 +243,21 @@ impl NetTaskControl {
     }
 }
 
+impl Drop for NetTaskControl {
+    fn drop(&mut self) {
+        self.cancel_and_drain();
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn active_worker_handles() -> usize {
+    shared_runtime_slot()
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|w| w.active_handles))
+        .unwrap_or(0)
+}
+
 struct DoneGuard {
     done: Arc<(Mutex<bool>, Condvar)>,
 }
@@ -295,8 +310,8 @@ async fn run_refresh_loop(mut ctx: RefreshLoopContext) {
             let sleep = tokio::time::sleep_until(tokio::time::Instant::from_std(next_wake));
             tokio::select! {
                 biased;
-                _ = ctx.cancel_rx.changed() => {
-                    if *ctx.cancel_rx.borrow() {
+                res = ctx.cancel_rx.changed() => {
+                    if res.is_err() || *ctx.cancel_rx.borrow() {
                         break;
                     }
                 }
@@ -314,8 +329,8 @@ async fn run_refresh_loop(mut ctx: RefreshLoopContext) {
         fetch_seq = fetch_seq.wrapping_add(1);
         let outcome = tokio::select! {
             biased;
-            _ = ctx.cancel_rx.changed() => {
-                if *ctx.cancel_rx.borrow() {
+            res = ctx.cancel_rx.changed() => {
+                if res.is_err() || *ctx.cancel_rx.borrow() {
                     break;
                 }
                 continue;
@@ -482,4 +497,50 @@ fn compute_backoff(consecutive_failures: u32, seed: u64) -> Duration {
     let jitter_bps = 8000 + (splitmix64(seed ^ 0xA5A5_5A5A) % 4001); // 80%..=120%
     let ms = capped_ms.saturating_mul(jitter_bps) / 10_000;
     Duration::from_millis(ms.clamp(MIN_REFRESH_BACKOFF_MS, MAX_REFRESH_BACKOFF_MS))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dropped_cancel_tx_exits_refresh_loop_without_spinning() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("test tokio rt");
+
+        rt.block_on(async {
+            let policy = Policy::from_json_bytes(
+                br#"{"issuer":"https://issuer.example.test","audience":"https://api.example.test","jwks_uri":"https://127.0.0.1:1/jwks.json","jwks_refresh_interval_secs":60,"jwks_hard_ttl_secs":120}"#,
+            )
+            .expect("valid policy");
+            let client = build_https_client(&policy).expect("build client");
+            let (cancel_tx, cancel_rx) = watch::channel(false);
+            let done = Arc::new((Mutex::new(false), Condvar::new()));
+
+            let ctx = RefreshLoopContext {
+                policy,
+                jwks_uri: "https://127.0.0.1:1/jwks.json".to_owned(),
+                client,
+                state: Arc::new(ArcSwap::from_pointee(KeysetState::Cold)),
+                cancel_rx,
+                refresh_pending: Arc::new(AtomicBool::new(false)),
+                refresh_notify: Arc::new(Notify::new()),
+                done: Arc::clone(&done),
+            };
+
+            let task = tokio::spawn(run_refresh_loop(ctx));
+            // Drop sender without sending `true`; loop must break cleanly instead of spinning.
+            drop(cancel_tx);
+
+            tokio::time::timeout(Duration::from_secs(2), task)
+                .await
+                .expect("refresh loop must exit promptly when cancel_tx is dropped")
+                .expect("refresh loop task must not panic");
+
+            let finished = *done.0.lock().expect("done lock");
+            assert!(finished, "DoneGuard must mark refresh loop finished");
+        });
+    }
 }

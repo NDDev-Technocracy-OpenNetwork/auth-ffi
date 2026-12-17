@@ -92,7 +92,7 @@ pub unsafe extern "C" fn nddev_auth_v1_open(
             Err(code) => return code,
         };
 
-        match insert_handle(entry) {
+        match insert_handle(std::sync::Arc::clone(&entry)) {
             Ok(handle) => {
                 // SAFETY: `out_handle` was validated above.
                 unsafe {
@@ -100,7 +100,10 @@ pub unsafe extern "C" fn nddev_auth_v1_open(
                 }
                 NDDEV_AUTH_STATUS_OK
             }
-            Err(code) => code,
+            Err(code) => {
+                entry.close_and_drain();
+                code
+            }
         }
     }))
     .unwrap_or(NDDEV_AUTH_STATUS_INTERNAL)
@@ -214,4 +217,50 @@ fn ranges_overlap(a_start: usize, a_len: usize, b_start: usize, b_len: usize) ->
     let a_end = a_start.saturating_add(a_len);
     let b_end = b_start.saturating_add(b_len);
     a_start < b_end && b_start < a_end
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::Engine as _;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use ed25519_dalek::SigningKey;
+
+    #[test]
+    fn open_cleans_up_background_worker_when_registry_is_full() {
+        let sk = SigningKey::from_bytes(&[0x55u8; 32]);
+        let x = URL_SAFE_NO_PAD.encode(sk.verifying_key().as_bytes());
+        let static_policy = format!(
+            r#"{{"issuer":"https://issuer.example.test","audience":"https://api.example.test","static_jwks":{{"keys":[{{"kty":"OKP","crv":"Ed25519","kid":"k1","x":"{x}"}}]}}}}"#
+        );
+        let uri_policy = br#"{"issuer":"https://issuer.example.test","audience":"https://api.example.test","jwks_uri":"https://127.0.0.1:1/jwks.json"}"#;
+
+        let mut handles = Vec::with_capacity(4096);
+        for _ in 0..4096 {
+            let mut h: u64 = 0;
+            let rc = unsafe {
+                nddev_auth_v1_open(static_policy.as_ptr(), static_policy.len(), &raw mut h)
+            };
+            assert_eq!(rc, NDDEV_AUTH_STATUS_OK);
+            assert_ne!(h, 0);
+            handles.push(h);
+        }
+
+        // 4097th URI-enabled handle must fail with BUSY and cleanly drain/release its worker!
+        let mut overflow_h: u64 = 999;
+        let rc = unsafe {
+            nddev_auth_v1_open(uri_policy.as_ptr(), uri_policy.len(), &raw mut overflow_h)
+        };
+        assert_eq!(rc, NDDEV_AUTH_STATUS_BUSY);
+        assert_eq!(overflow_h, 0);
+        assert_eq!(
+            runtime::active_worker_handles(),
+            0,
+            "failed open must drain background task and release shared runtime"
+        );
+
+        for h in handles {
+            assert_eq!(nddev_auth_v1_close(h), NDDEV_AUTH_STATUS_OK);
+        }
+    }
 }

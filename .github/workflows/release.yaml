@@ -47,7 +47,7 @@ jobs:
         shell: ${{ matrix.shell }}
         run: cargo build --release -p nddev-auth-ffi --locked
 
-      - name: Package Unix archive
+      - name: Verify and package Unix archive
         if: runner.os != 'Windows'
         shell: bash
         run: |
@@ -56,24 +56,32 @@ jobs:
           ./scripts/stage-artifacts.sh release "${PKG_DIR}"
           cp LICENSE-APACHE LICENSE-MIT README.md "${PKG_DIR}/"
           cp -r vectors "${PKG_DIR}/vectors"
+          ABS_PKG_DIR="$(pwd)/${PKG_DIR}"
           if [ "$(uname -s)" = "Darwin" ]; then
+            otool -L "${PKG_DIR}/lib/libnddev_auth_verify.1.dylib"
             if otool -L "${PKG_DIR}/lib/libnddev_auth_verify.1.dylib" | grep -Ei 'libssl|libcrypto'; then
               echo "ERROR: OpenSSL dependency detected!" >&2
               exit 1
             fi
+            make -C bindings/c23 CC=clang DIST_DIR="${ABS_PKG_DIR}" clean test
+            make -C bindings/cpp23 CXX=clang++ DIST_DIR="${ABS_PKG_DIR}" clean test
           else
+            readelf -d "${PKG_DIR}/lib/libnddev_auth_verify.so.1"
             if readelf -d "${PKG_DIR}/lib/libnddev_auth_verify.so.1" | grep -Ei 'libssl|libcrypto'; then
               echo "ERROR: OpenSSL dependency detected!" >&2
               exit 1
             fi
+            make -C bindings/c23 DIST_DIR="${ABS_PKG_DIR}" clean test
+            make -C bindings/cpp23 DIST_DIR="${ABS_PKG_DIR}" clean test
           fi
           mkdir -p release-assets
           tar -czf "release-assets/${PKG_DIR}.tar.gz" "${PKG_DIR}"
 
-      - name: Package Windows archive
+      - name: Verify and package Windows archive
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
           $tag = $env:GITHUB_REF_NAME
           $pkgDir = "auth-ffi-${tag}-${{ matrix.target }}"
           New-Item -ItemType Directory -Force -Path "$pkgDir/include", "$pkgDir/lib", "release-assets" | Out-Null
@@ -82,6 +90,34 @@ jobs:
           Copy-Item target/release/nddev_auth_verify.dll.lib "$pkgDir/lib/nddev_auth_verify.dll.lib"
           Copy-Item LICENSE-APACHE, LICENSE-MIT, README.md "$pkgDir/"
           Copy-Item -Recurse vectors "$pkgDir/vectors"
+
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -property installationPath
+          $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat"
+
+          cmd /c "`"$vcvars`" && dumpbin /DEPENDENTS `"$pkgDir\lib\nddev_auth_verify.dll`"" | Tee-Object -Variable dumpOut
+          if ($LASTEXITCODE -ne 0) {
+            throw "dumpbin failed with exit code $LASTEXITCODE"
+          }
+          if ($dumpOut -match "libssl|libcrypto|ssleay|libeay") {
+            throw "OpenSSL dynamic dependency detected on Windows!"
+          }
+
+          cargo run -p nddev-auth-verifier-core --example generate_vectors -- --live live_vectors.json
+          if ($LASTEXITCODE -ne 0) { throw "vector generation failed" }
+
+          cmd /c "`"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I `"$pkgDir\include`" bindings\c23\test_nddev_auth.c /Fe:test_c23.exe /link `"$pkgDir\lib\nddev_auth_verify.dll.lib`""
+          if ($LASTEXITCODE -ne 0) { throw "C23 MSVC build failed" }
+
+          cmd /c "`"$vcvars`" && cl /nologo /EHsc /W4 /WX /std:c++latest /I bindings\cpp23\include /I `"$pkgDir\include`" bindings\cpp23\test_nddev_auth.cpp /Fe:test_cpp23.exe /link `"$pkgDir\lib\nddev_auth_verify.dll.lib`""
+          if ($LASTEXITCODE -ne 0) { throw "C++23 MSVC build failed" }
+
+          $env:PATH = "$(Resolve-Path "$pkgDir\lib");$env:PATH"
+          .\test_c23.exe vectors\v1\jwks_primary.json vectors\v1\jwks_rotated.json live_vectors.json (Resolve-Path "$pkgDir\lib\nddev_auth_verify.dll")
+          if ($LASTEXITCODE -ne 0) { throw "C23 smoke test failed" }
+          .\test_cpp23.exe vectors\v1\jwks_primary.json vectors\v1\jwks_rotated.json live_vectors.json
+          if ($LASTEXITCODE -ne 0) { throw "C++23 smoke test failed" }
+
           Compress-Archive -Path $pkgDir -DestinationPath "release-assets/${pkgDir}.zip"
 
       - name: Upload target archive

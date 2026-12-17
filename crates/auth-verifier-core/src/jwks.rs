@@ -90,16 +90,21 @@ impl Jwks {
     /// Checks whether a candidate incoming JWKS is compatible with this snapshot's
     /// optional monotonic generation counter.
     ///
-    /// Rejects regressing generations and rejects equal generation numbers whose
+    /// Rejects regressing generations, rejects stripping generation tracking from
+    /// an already-versioned snapshot, and rejects equal generation numbers whose
     /// key material differs from the active snapshot.
     pub fn check_monotonic_upgrade(&self, incoming: &Self) -> Result<(), JwksError> {
-        if let (Some(current_gen), Some(incoming_gen)) = (self.generation, incoming.generation) {
-            if incoming_gen < current_gen {
-                return Err(JwksError::ConflictingGeneration);
+        match (self.generation, incoming.generation) {
+            (Some(_), None) => return Err(JwksError::ConflictingGeneration),
+            (Some(current_gen), Some(incoming_gen)) => {
+                if incoming_gen < current_gen {
+                    return Err(JwksError::ConflictingGeneration);
+                }
+                if incoming_gen == current_gen && !self.same_key_material(incoming) {
+                    return Err(JwksError::ConflictingGeneration);
+                }
             }
-            if incoming_gen == current_gen && !self.same_key_material(incoming) {
-                return Err(JwksError::ConflictingGeneration);
-            }
+            (None, _) => {}
         }
         Ok(())
     }
@@ -288,5 +293,25 @@ mod tests {
             r#"{{"keys":[{{"kty":"OKP","crv":"Ed25519","kid":"k1","key_ops":["sign"],"x":"{x}"}}]}}"#
         );
         assert!(Jwks::from_json_bytes(sign_op.as_bytes(), 8192, 16).is_err());
+    }
+
+    #[test]
+    fn rejects_stripping_generation_from_versioned_jwks() {
+        let x = valid_x_b64();
+        let versioned = format!(
+            r#"{{"generation":2,"keys":[{{"kty":"OKP","crv":"Ed25519","kid":"k1","x":"{x}"}}]}}"#
+        );
+        let unversioned =
+            format!(r#"{{"keys":[{{"kty":"OKP","crv":"Ed25519","kid":"k1","x":"{x}"}}]}}"#);
+        let current = Jwks::from_json_bytes(versioned.as_bytes(), 8192, 16).expect("versioned");
+        let incoming =
+            Jwks::from_json_bytes(unversioned.as_bytes(), 8192, 16).expect("unversioned");
+
+        assert_eq!(
+            current.check_monotonic_upgrade(&incoming),
+            Err(JwksError::ConflictingGeneration)
+        );
+        // Upgrading from unversioned to versioned remains allowed.
+        assert!(incoming.check_monotonic_upgrade(&current).is_ok());
     }
 }
