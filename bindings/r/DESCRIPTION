@@ -1,6 +1,6 @@
 Package: nddevauth
 Title: Ed25519 (EdDSA) at+jwt and JWKS Verifier Bindings
-Version: 0.1.0
+Version: 0.1.1
 Authors@R: person("NDDev-Technocracy-OpenNetwork", "Contributors", role = c("aut", "cre"), email = "oss@nddev.ai")
 Description: Thin R bindings over libnddev_auth_verify for local, lock-free Ed25519 (EdDSA) at+jwt verification.
 License: Apache License 2.0 | MIT + file LICENSE

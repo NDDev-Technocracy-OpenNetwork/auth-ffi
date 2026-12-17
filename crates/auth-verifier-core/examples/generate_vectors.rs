@@ -56,7 +56,13 @@ fn jwk_public(kid: &str, sk: &SigningKey) -> Value {
 }
 
 #[allow(clippy::too_many_lines, clippy::similar_names)]
-fn build_tokens_doc(now: i64, k1: &SigningKey, k2: &SigningKey, untrusted: &SigningKey) -> Value {
+fn build_tokens_doc(
+    now: i64,
+    live_mode: bool,
+    k1: &SigningKey,
+    k2: &SigningKey,
+    untrusted: &SigningKey,
+) -> Value {
     let std_hdr_k1 = r#"{"typ":"at+jwt","alg":"EdDSA","kid":"k1"}"#;
     let std_hdr_k2 = r#"{"typ":"at+jwt","alg":"EdDSA","kid":"k2"}"#;
     let base_claims = |iat: i64, nbf: i64, exp: i64| -> String {
@@ -65,7 +71,29 @@ fn build_tokens_doc(now: i64, k1: &SigningKey, k2: &SigningKey, untrusted: &Sign
         )
     };
 
-    let valid_primary_minimal = sign_raw(std_hdr_k1, &base_claims(now - 60, now - 60, now + 900), k1);
+    // Static conformance vectors (`live_mode == false`) exercise exact 1-second
+    // clock-skew boundaries against fixed `reference_time_unix`. Live wall-clock
+    // smoke vectors (`live_mode == true`) use generous margins so execution time
+    // between vector generation and binding verification can never cross a boundary.
+    let (
+        default_exp_off,
+        skew_valid_nbf_off,
+        skew_valid_exp_off,
+        expired_off,
+        expired_boundary_off,
+        future_nbf_off,
+        future_iat_off,
+    ) = if live_mode {
+        (1800, 5, -5, -180, -180, 180, 180)
+    } else {
+        (900, 20, -20, -31, -30, 31, 31)
+    };
+
+    let valid_primary_minimal = sign_raw(
+        std_hdr_k1,
+        &base_claims(now - 60, now - 60, now + default_exp_off),
+        k1,
+    );
     let valid_primary_full_claims = sign_raw(
         std_hdr_k1,
         &format!(
@@ -86,20 +114,47 @@ fn build_tokens_doc(now: i64, k1: &SigningKey, k2: &SigningKey, untrusted: &Sign
         ),
         k1,
     );
-    let valid_rotated_k2 = sign_raw(std_hdr_k2, &base_claims(now - 10, now - 10, now + 900), k2);
-    let valid_within_clock_skew_nbf =
-        sign_raw(std_hdr_k1, &base_claims(now - 10, now + 20, now + 900), k1);
-    let valid_within_clock_skew_exp =
-        sign_raw(std_hdr_k1, &base_claims(now - 300, now - 300, now - 20), k1);
+    let valid_rotated_k2 = sign_raw(
+        std_hdr_k2,
+        &base_claims(now - 10, now - 10, now + default_exp_off),
+        k2,
+    );
+    let valid_within_clock_skew_nbf = sign_raw(
+        std_hdr_k1,
+        &base_claims(now - 10, now + skew_valid_nbf_off, now + default_exp_off),
+        k1,
+    );
+    let valid_within_clock_skew_exp = sign_raw(
+        std_hdr_k1,
+        &base_claims(now - 300, now - 300, now + skew_valid_exp_off),
+        k1,
+    );
 
     // Negative vectors
-    let invalid_expired = sign_raw(std_hdr_k1, &base_claims(now - 600, now - 600, now - 31), k1);
-    let invalid_expired_exact_boundary =
-        sign_raw(std_hdr_k1, &base_claims(now - 600, now - 600, now - 30), k1);
-    let invalid_future_nbf =
-        sign_raw(std_hdr_k1, &base_claims(now - 10, now + 31, now + 900), k1);
-    let invalid_future_iat =
-        sign_raw(std_hdr_k1, &base_claims(now + 31, now + 31, now + 900), k1);
+    let invalid_expired = sign_raw(
+        std_hdr_k1,
+        &base_claims(now - 600, now - 600, now + expired_off),
+        k1,
+    );
+    let invalid_expired_exact_boundary = sign_raw(
+        std_hdr_k1,
+        &base_claims(now - 600, now - 600, now + expired_boundary_off),
+        k1,
+    );
+    let invalid_future_nbf = sign_raw(
+        std_hdr_k1,
+        &base_claims(now - 10, now + future_nbf_off, now + default_exp_off),
+        k1,
+    );
+    let invalid_future_iat = sign_raw(
+        std_hdr_k1,
+        &base_claims(
+            now + future_iat_off,
+            now + future_iat_off,
+            now + default_exp_off,
+        ),
+        k1,
+    );
     let invalid_lifetime_exceeded =
         sign_raw(std_hdr_k1, &base_claims(now - 10, now - 10, now + 3591), k1);
     let invalid_time_order_nbf_before_iat =
@@ -406,7 +461,7 @@ fn main() {
             .duration_since(UNIX_EPOCH)
             .expect("system clock")
             .as_secs() as i64;
-        let doc = build_tokens_doc(now, &k1, &k2, &untrusted);
+        let doc = build_tokens_doc(now, true, &k1, &k2, &untrusted);
         let out_path = PathBuf::from(&args[2]);
         let pretty = serde_json::to_string_pretty(&doc).expect("serialize live vectors");
         fs::write(&out_path, format!("{pretty}\n")).expect("write live vectors");
@@ -475,7 +530,7 @@ fn main() {
         ]
     });
 
-    let tokens = build_tokens_doc(REFERENCE_TIME_UNIX, &k1, &k2, &untrusted);
+    let tokens = build_tokens_doc(REFERENCE_TIME_UNIX, false, &k1, &k2, &untrusted);
 
     for (name, doc) in [
         ("synthetic_test_keys.json", synthetic_keys),

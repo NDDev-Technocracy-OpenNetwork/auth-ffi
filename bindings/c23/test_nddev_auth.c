@@ -307,8 +307,14 @@ int main(int argc, char **argv) {
         uint8_t out[4096];
         size_t written = 555;
         int32_t st = nddev_auth_v1_verify(h_primary, (const uint8_t *)tok, tlen, out, sizeof(out), &written);
-        assert(st == NDDEV_AUTH_STATUS_INVALID_TOKEN);
-        assert(written == 0);
+        if (st != NDDEV_AUTH_STATUS_INVALID_TOKEN || written != 0) {
+            fprintf(stderr,
+                    "negative vector failed: name=%s status=%d written=%zu\n",
+                    negatives[i],
+                    (int)st,
+                    written);
+            abort();
+        }
         free(tok);
     }
 
