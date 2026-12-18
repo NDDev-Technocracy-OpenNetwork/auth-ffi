@@ -104,4 +104,4 @@ make -C bindings/cpp23 test
 
 ## License
 
-Dual-licensed under [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option.
+Licensed under the Apache License, Version 2.0 ([Apache-2.0](LICENSE)).

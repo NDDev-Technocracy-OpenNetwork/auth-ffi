@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 OR MIT */
+/* SPDX-License-Identifier: Apache-2.0 */
 #define R_NO_REMAP
 #include <R.h>
 #include <Rinternals.h>

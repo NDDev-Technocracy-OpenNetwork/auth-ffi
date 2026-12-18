@@ -48,7 +48,7 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           PKG_DIR="auth-ffi-${TAG}-${{ matrix.target }}"
           ./scripts/stage-artifacts.sh release "${PKG_DIR}"
-          cp LICENSE-APACHE LICENSE-MIT README.md "${PKG_DIR}/"
+          cp LICENSE README.md "${PKG_DIR}/"
           cp -r vectors "${PKG_DIR}/vectors"
           ABS_PKG_DIR="$(pwd)/${PKG_DIR}"
           if [ "$(uname -s)" = "Darwin" ]; then
@@ -82,7 +82,7 @@ jobs:
           Copy-Item include/nddev_auth.h "$pkgDir/include/nddev_auth.h"
           Copy-Item target/release/nddev_auth_verify.dll "$pkgDir/lib/nddev_auth_verify.dll"
           Copy-Item target/release/nddev_auth_verify.dll.lib "$pkgDir/lib/nddev_auth_verify.dll.lib"
-          Copy-Item LICENSE-APACHE, LICENSE-MIT, README.md "$pkgDir/"
+          Copy-Item LICENSE, README.md "$pkgDir/"
           Copy-Item -Recurse vectors "$pkgDir/vectors"
 
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"

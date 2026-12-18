@@ -1,6 +1,7 @@
 #include <atomic>
 #include <cassert>
 #include <chrono>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -116,8 +117,13 @@ int main(int argc, char** argv) {
     for (auto name : negatives) {
         const std::string tok = extract_token(vectors_json, name);
         auto res = v_moved.verify(tok);
-        assert(!res.has_value());
-        assert(res.error() == Status::InvalidToken);
+        if (res.has_value() || res.error() != Status::InvalidToken) {
+            const int32_t st = res.has_value()
+                                   ? static_cast<int32_t>(Status::Ok)
+                                   : static_cast<int32_t>(res.error());
+            std::cerr << "negative vector failed: name=" << name << " status=" << st << "\n";
+            std::abort();
+        }
     }
 
     // 4. Concurrent multi-threaded verify + explicit close synchronization check
