@@ -37,6 +37,7 @@ claims_txt <- rawToChar(res_ok$claims)
 Encoding(claims_txt) <- "UTF-8"
 stopifnot(grepl('"schema_version":1', claims_txt, fixed = TRUE))
 stopifnot(grepl('"tenant":"tenant-alpha"', claims_txt, fixed = TRUE))
+stopifnot(grepl('"sub":"user-\u00fc\u00f1\u00ee\u00e7\u00f8d\u00e9"', claims_txt, fixed = TRUE))
 
 # Negative vectors
 for (neg in c(

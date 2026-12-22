@@ -12,6 +12,14 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Toolchain pins for the R and Mojo jobs. Keep the versions in README.md in sync.
+env:
+  R_VERSION: 4.6.2
+  R_DEB_SHA256: 9cd22ded77ab8097a939ef4d8205f23404657879b30ef6ab8ceaedbb761bc4d7
+  MOJO_VERSION: 1.3.0
+  MOJO_COMPILER_SHA256: 1859a7c7a5f1e428f87f067067307901668e4a47682f9511d3e7284d0e9c0535
+  MOJO_LIBS_SHA256: 2ad093a25f83f4234d7f87ca036c8989e8f8ba85f92348bf05089f725a063287
+
 jobs:
   linux-x86_64-gate:
     name: Linux x86_64 Gate (Rust + Header + Zero-OpenSSL + C23/C++23)
@@ -153,3 +161,62 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "C23 smoke test failed" }
           .\test_cpp23.exe vectors\v1\jwks_primary.json vectors\v1\jwks_rotated.json live_vectors.json
           if ($LASTEXITCODE -ne 0) { throw "C++23 smoke test failed" }
+
+  r-binding:
+    name: R Binding (Linux x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install R
+        run: |
+          deb="${RUNNER_TEMP}/r.deb"
+          curl -fsSL --retry 3 -o "${deb}" "https://cdn.posit.co/r/ubuntu-2404/pkgs/r-${R_VERSION}_1_amd64.deb"
+          echo "${R_DEB_SHA256}  ${deb}" | sha256sum --check
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends "${deb}"
+          echo "/opt/R/${R_VERSION}/bin" >> "${GITHUB_PATH}"
+
+      - name: Build release cdylib and stage SONAME artifacts
+        run: |
+          cargo build --release -p nddev-auth-ffi --locked
+          ./scripts/stage-artifacts.sh release dist
+
+      - name: Install from directory and tarball, then run R binding test
+        run: |
+          R --version | head -n 1
+          make -C bindings/r test
+
+  mojo-binding:
+    name: Mojo Binding (Linux x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Mojo
+        run: |
+          cat > "${RUNNER_TEMP}/mojo.txt" <<EOF
+          mojo-compiler==${MOJO_VERSION} --hash=sha256:${MOJO_COMPILER_SHA256}
+          mojo-compiler-mojo-libs==${MOJO_VERSION} --hash=sha256:${MOJO_LIBS_SHA256}
+          EOF
+          python3 -m venv "${RUNNER_TEMP}/mojo"
+          "${RUNNER_TEMP}/mojo/bin/pip" install --require-hashes --only-binary :all: -r "${RUNNER_TEMP}/mojo.txt"
+          echo "${RUNNER_TEMP}/mojo/bin" >> "${GITHUB_PATH}"
+
+      - name: Build release cdylib and stage SONAME artifacts
+        run: |
+          cargo build --release -p nddev-auth-ffi --locked
+          ./scripts/stage-artifacts.sh release dist
+
+      - name: Run Mojo binding test
+        run: |
+          mojo --version
+          make -C bindings/mojo test
