@@ -1,5 +1,11 @@
 # Changes
 
+## Next release
+
+### New
+
+- Dart: a package for servers and tools in [`bindings/dart/`](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/tree/main/bindings/dart). It works with the library of release 0.2.0.
+
 ## 0.2.0
 
 The token format is now an open contract with test tokens: [`docs/access-token.md`](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/blob/main/docs/access-token.md) and [`vectors/`](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/blob/main/vectors/README.md). The verifier checks all of it. Tokens of the 0.1 format are refused.
