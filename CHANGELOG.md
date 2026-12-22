@@ -33,6 +33,7 @@ It still loads the library, because the functions and the file name did not chan
 - A key set may contain keys of other types. They are skipped.
 - A public key must be written in the canonical way. A number that is not below 2^255 - 19 is refused.
 - `unknown_kid_refresh_cooldown_secs` is 30 by default and at least 30. It was 10 and at least 1.
+- After a failed download the library pauses for at least 1, 2, 4, 8, 16 and then 30 seconds. The first pause was half a second, and the random part was the same in every process.
 - `KEYSET_UNAVAILABLE` is not a refusal: answer the sender with HTTP 503, not 401.
 - An empty or a very long token gives `INVALID_TOKEN`, not `INVALID_ARGUMENT`.
 - Rust: the modules `policy`, `jwks`, `verify`, `json_strict` and `error` are gone. The policy of the C ABI is no longer part of the Rust API.

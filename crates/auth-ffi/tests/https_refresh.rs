@@ -462,12 +462,13 @@ fn a_flood_of_tokens_does_not_become_a_flood_of_downloads() {
     let good = sign_live_token("k1", &known);
     let unknown = sign_live_token("invented", &stranger);
 
-    // No keys, and the server is down: only the background task tries, with growing pauses.
+    // No keys, and the server is down: only the background task tries, with pauses of 1, 2,
+    // 4, ... seconds.
     let mut server = LocalHttpsJwksServer::start(MockResponse::ServerError);
     let handle = open_with(&server);
     let status = NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE;
     let requests = requests_during_a_flood(&server, handle, &good, status);
-    assert!((1..=5).contains(&requests), "{requests} requests in two seconds");
+    assert!((1..=2).contains(&requests), "{requests} requests in two seconds");
 
     // The server is back: the background task finds the keys without any token.
     server.set_response(MockResponse::Ok {
