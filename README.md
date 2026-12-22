@@ -74,8 +74,8 @@ At least one of `static_jwks` or `jwks_uri` (`https://` only) must be provided. 
 - `vectors/v1/` — Shared synthetic Ed25519 JWT & JWKS conformance corpus
 - `bindings/c23/` — Strict C23 direct-link & `dlopen` test suite
 - `bindings/cpp23/` — Header-only C++23 move-only RAII wrapper (`std::span`, `std::expected`) & test suite
-- `bindings/r/` — R package skeleton with registered `.Call` C shim (`EXTPTRSXP` wrapping `uint64_t`)
-- `bindings/mojo/` — Mojo 1.2/1.3 CPU host binding (`std.ffi.external_call`, `OwnedDLHandle`, contiguous `UInt8` buffers)
+- `bindings/r/` — R package with registered `.Call` C shim (`EXTPTRSXP` wrapping `uint64_t`) & test suite
+- `bindings/mojo/` — Mojo 1.3 CPU host binding (`std.ffi.external_call`, `OwnedDLHandle`, contiguous `UInt8` buffers) & test suite. `AuthVerifier` methods are declared `raises`: they raise if a library symbol cannot be resolved, while verification failures are still returned as status codes.
 
 ## Building & Testing Locally
 
@@ -91,6 +91,27 @@ cargo build --release -p nddev-auth-ffi
 # Compile & run real C23 and C++23 binding tests
 make -C bindings/c23 test
 make -C bindings/cpp23 test
+
+# Run the R and Mojo binding tests (need `R` and `mojo` on PATH)
+make -C bindings/r test
+make -C bindings/mojo test
+```
+
+### R and Mojo
+
+CI tests these bindings on Linux x86_64 (`ubuntu-24.04`) only, with **R 4.6.2** and **Mojo 1.3.0**. Other versions and platforms, including the Windows build of the R package, are untested.
+
+To install the R package, point `NDDEV_AUTH_PREFIX` at the absolute path of the staged `dist` directory. The library is loaded from that path at run time, so keep it in place. The variable may be omitted only when installing from `bindings/r` inside this repository.
+
+```sh
+NDDEV_AUTH_PREFIX="$PWD/dist" R CMD INSTALL --preclean bindings/r
+```
+
+Mojo is available from PyPI:
+
+```sh
+python3 -m venv .venv && . .venv/bin/activate
+pip install mojo-compiler==1.3.0
 ```
 
 ## Supported Release Targets
