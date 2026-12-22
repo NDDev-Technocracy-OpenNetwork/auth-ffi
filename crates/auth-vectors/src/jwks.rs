@@ -142,6 +142,27 @@ pub fn cases(keys: &Keys) -> Vec<Case> {
         json!({"generation": 3, "keys": [good()]}).to_string(),
         "The number of this edition of the set.",
     );
+    accept(
+        "canonical_height",
+        "S5",
+        &["k1"],
+        set(&[jwk("k1", unhex(&format!("03{}", "00".repeat(31))))]),
+        "The point of x_not_reduced_3, written in the canonical way.",
+    );
+    accept(
+        "fraction_elsewhere",
+        "S1",
+        &["k1"],
+        set(&[good()]).replacen('{', "{\"note\":[1.5,1e3,-0],", 1),
+        "Only generation has to be an integer.",
+    );
+    accept(
+        "names_that_are_special_in_javascript",
+        "S1",
+        &["k1"],
+        set(&[good()]).replacen('{', "{\"2\":0,\"1\":0,\"__proto__\":{\"keys\":[]},", 1),
+        "Names are only data.",
+    );
     let rsa = json!({"kty": "RSA", "kid": "r1", "n": "AQAB", "e": "AQAB"});
     let p256 = json!({"kty": "EC", "crv": "P-256", "kid": "k1", "x": "AA", "y": "AA"});
     accept(
@@ -265,6 +286,28 @@ pub fn cases(keys: &Keys) -> Vec<Case> {
             "generation must be an integer that is not negative.",
         );
     }
+    for (name, number) in [
+        ("generation_with_fraction", "1.0"),
+        ("generation_with_exponent", "1e0"),
+        ("generation_is_negative_zero", "-0"),
+        ("generation_too_large", "9007199254740992"),
+    ] {
+        let jwks = set(&[good()]).replacen('{', &format!("{{\"generation\":{number},"), 1);
+        refuse(
+            name,
+            "S2",
+            "jwks_structure",
+            jwks,
+            "generation is written as in rule J6.",
+        );
+    }
+    refuse(
+        "not_a_number",
+        "S1",
+        "jwks_json",
+        set(&[good()]).replacen('{', "{\"note\":NaN,", 1),
+        "NaN is not JSON, but some libraries read it.",
+    );
     for part in ["d", "p", "q", "dp", "dq", "qi", "oth", "k"] {
         refuse(
             &format!("private_part_{part}"),
@@ -409,6 +452,21 @@ pub fn cases(keys: &Keys) -> Vec<Case> {
             "jwks_no_key",
             set(&[with(field, json!(value))]),
             "Every key was skipped.",
+        );
+    }
+    for (name, field, value) in [
+        ("two_key_operations", "key_ops", json!(["verify", "sign"])),
+        ("verify_twice", "key_ops", json!(["verify", "verify"])),
+        ("key_operations_are_null", "key_ops", Value::Null),
+        ("alg_is_null", "alg", Value::Null),
+        ("use_is_null", "use", Value::Null),
+    ] {
+        refuse(
+            name,
+            "S7",
+            "jwks_no_key",
+            set(&[with(field, value)]),
+            "key_ops is exactly one verify, and null never means absent.",
         );
     }
     refuse(

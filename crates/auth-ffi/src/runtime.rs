@@ -2,6 +2,8 @@
 //! with explicit `rustls` + `aws-lc-rs` TLS, deterministic thread join on last close,
 //! ETag/304 handling, bounded streaming, jittered early refresh, and backoff.
 
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher as _, Hasher as _};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread::JoinHandle;
@@ -21,8 +23,8 @@ use crate::verifier::{KeysetSnapshot, KeysetState};
 use crate::{NDDEV_AUTH_STATUS_INTERNAL, NDDEV_AUTH_STATUS_INVALID_ARGUMENT};
 
 const MAX_ETAG_LEN: usize = 256;
-const MIN_REFRESH_BACKOFF_MS: u64 = 500;
-const MAX_REFRESH_BACKOFF_MS: u64 = 30_000;
+/// Shortest pause after the first, second, ... failure in a row, from the contract.
+const PAUSES_AFTER_FAILURE_SECS: [u64; 6] = [1, 2, 4, 8, 16, 30];
 
 struct ActiveWorker {
     creator_pid: u32,
@@ -289,7 +291,8 @@ async fn run_refresh_loop(mut ctx: RefreshLoopContext) {
     };
 
     let mut consecutive_failures: u32 = 0;
-    let mut fetch_seq: u64 = 0;
+    // Different in every process, so that many servers do not ask for keys at the same moment.
+    let mut fetch_seq = RandomState::new().build_hasher().finish();
 
     // If starting cold (no static JWKS), fetch immediately; otherwise schedule early refresh.
     let mut next_wake: Instant = match ctx.state.load().as_ref() {
@@ -350,7 +353,7 @@ async fn run_refresh_loop(mut ctx: RefreshLoopContext) {
                 KeysetState::Cold => None,
             };
             next_wake = planned
-                .unwrap_or_else(|| now + compute_backoff(consecutive_failures, fetch_seq));
+                .unwrap_or_else(|| now + pause_after_failure(consecutive_failures, fetch_seq));
         }
     }
 }
@@ -494,19 +497,30 @@ fn jittered_refresh_delay(interval_secs: u64, seed: u64) -> Duration {
     Duration::from_millis(jittered_ms.max(250))
 }
 
-/// Computes bounded exponential backoff with deterministic jitter.
-fn compute_backoff(consecutive_failures: u32, seed: u64) -> Duration {
-    let exp = consecutive_failures.saturating_sub(1).min(6);
-    let raw_ms = MIN_REFRESH_BACKOFF_MS.saturating_mul(1u64 << exp);
-    let capped_ms = raw_ms.min(MAX_REFRESH_BACKOFF_MS);
-    let jitter_bps = 8000 + (splitmix64(seed ^ 0xA5A5_5A5A) % 4001); // 80%..=120%
-    let ms = capped_ms.saturating_mul(jitter_bps) / 10_000;
-    Duration::from_millis(ms.clamp(MIN_REFRESH_BACKOFF_MS, MAX_REFRESH_BACKOFF_MS))
+/// The pause after a failed download, with a random part of up to 20 percent.
+fn pause_after_failure(consecutive_failures: u32, seed: u64) -> Duration {
+    let last = PAUSES_AFTER_FAILURE_SECS.len() - 1;
+    let index = usize::try_from(consecutive_failures.saturating_sub(1)).map_or(last, |n| n.min(last));
+    let per_mille = 1000 + splitmix64(seed ^ 0xA5A5_5A5A) % 201;
+    Duration::from_millis(PAUSES_AFTER_FAILURE_SECS[index] * per_mille)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pauses_after_failures_are_never_shorter_than_in_the_contract() {
+        let shortest = [1, 2, 4, 8, 16, 30, 30, 30];
+        for (failures, seconds) in (1u32..).zip(shortest) {
+            for seed in 0..1000 {
+                let pause = pause_after_failure(failures, seed);
+                assert!(pause >= Duration::from_secs(seconds));
+                assert!(pause <= Duration::from_secs(seconds).mul_f64(1.2));
+            }
+        }
+        assert!(pause_after_failure(u32::MAX, 0) >= Duration::from_secs(30));
+    }
 
     #[test]
     fn dropped_cancel_tx_exits_refresh_loop_without_spinning() {
