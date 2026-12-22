@@ -215,6 +215,8 @@ Public keys are published as a JWK Set (RFC 7517, RFC 8037):
 
 **Keys for access tokens and keys for ID tokens are different and are published at different addresses. Give a verifier only the first set.** An ID token tells one application that a person signed in. It must never open an API. A verifier cannot notice that it was given the wrong set.
 
+Check rule by rule in this order, each rule for all keys before the next rule. The reason then does not depend on the order of the keys.
+
 | Id | Rule | Reason |
 |---|---|---|
 | `S1` | The set is at most 262144 bytes of JSON that follows `J1` to `J4`. It does not have to be compact. | `jwks_json` |

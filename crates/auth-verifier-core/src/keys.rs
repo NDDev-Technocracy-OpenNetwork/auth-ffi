@@ -86,7 +86,8 @@ impl KeySet {
             Reason::JwksPrivateKey,
         )?;
 
-        let mut keys = BTreeMap::new();
+        // Rule by rule, each for all keys, so that the reason does not depend on their order.
+        let mut good = Vec::new();
         for entry in entries
             .into_iter()
             .filter(|entry| is_for_access_tokens(entry))
@@ -100,7 +101,11 @@ impl KeySet {
                     PublicKey(VerifyingKey::default())
                 })?,
             };
-            let repeated = keys.insert(kid.to_owned(), key).is_some();
+            good.push((kid.to_owned(), key));
+        }
+        let mut keys = BTreeMap::new();
+        for (kid, key) in good {
+            let repeated = keys.insert(kid, key).is_some();
             require(!repeated, "S6", Reason::JwksDuplicateKid)?;
         }
         require(!keys.is_empty(), "S7", Reason::JwksNoKey)?;
