@@ -1,6 +1,6 @@
 # auth-ffi
 
-Checks access tokens and says **who** is calling: which person, service, guest or kiosk, in which organization and at which place. For **Rust**, **C23**, **C++23**, **R** and **Mojo**.
+Checks access tokens and says **who** is calling: which person, service, guest or kiosk, in which organization and at which place. For **Rust**, **C23**, **C++23**, **R**, **Mojo** and **Dart**.
 
 It does not say what the caller may do, and it cannot know that a token was revoked. Roles, permissions and revocation stay in your application.
 
@@ -8,6 +8,18 @@ It does not say what the caller may do, and it cannot know that a token was revo
 - The token format is an open contract: [`docs/access-token.md`](docs/access-token.md). You can write a verifier from it in any language.
 - [`vectors/`](vectors/README.md) has test tokens with the expected answers. Every binding here passes all of them.
 - Tokens are signed with Ed25519 and checked in pure Rust. Keys are downloaded with rustls and AWS-LC. There is no OpenSSL.
+
+## Languages
+
+| Language | Where | Tested in CI on |
+| --- | --- | --- |
+| Rust | [`crates/auth-verifier-core/`](crates/auth-verifier-core) | Linux x86_64 and ARM, macOS, Windows |
+| C23, C++23 | [`include/`](include), [`bindings/cpp23/`](bindings/cpp23) | Linux x86_64 and ARM, macOS, Windows |
+| Dart 3.14.5 | [`bindings/dart/`](bindings/dart) | Linux x86_64 and ARM, macOS, Windows |
+| R 4.6.2 | [`bindings/r/`](bindings/r) | Linux x86_64 |
+| Mojo 1.3.0 | [`bindings/mojo/`](bindings/mojo) | Linux x86_64 |
+
+Every one of them is tested with the whole set of tokens and gives the same answers and reasons. Dart came after release 0.2.0.
 
 ## Quick start in C
 
@@ -154,6 +166,7 @@ let caller = verify_access_token(token, &policy, |kid| keys.get(kid), now)?;
 - `bindings/c23/` — Strict C23 direct-link & `dlopen` test suite
 - `bindings/cpp23/` — Header-only C++23 move-only RAII wrapper (`std::span`, `std::expected`) & test suite
 - `bindings/r/` — R package with registered `.Call` C shim (`EXTPTRSXP` wrapping `uint64_t`) & test suite
+- `bindings/dart/` — Dart package for servers and tools (`package:ffi`, `NativeFinalizer`) & test suite
 - `bindings/mojo/` — Mojo 1.3 CPU host binding (`std.ffi.external_call`, `OwnedDLHandle`, contiguous `UInt8` buffers) & test suite. `AuthVerifier` methods are declared `raises`: they raise if a library symbol cannot be resolved, while verification failures are still returned as status codes.
 
 ## Building & Testing Locally
@@ -171,10 +184,28 @@ cargo build --release -p nddev-auth-ffi
 make -C bindings/c23 test
 make -C bindings/cpp23 test
 
+# Run the Dart binding tests (need `dart` on PATH)
+make -C bindings/dart lint test
+
 # Run the R and Mojo binding tests (need `R` and `mojo` on PATH)
 make -C bindings/r test
 make -C bindings/mojo test
 ```
+
+### Dart
+
+For servers and tools. An application on a phone or in a browser does not check tokens, its server does.
+
+```yaml
+dependencies:
+  nddev_auth:
+    git:
+      url: https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi
+      path: bindings/dart
+      ref: main
+```
+
+The package does not contain the C library. Take it from a [release](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases), version 0.2.0 or later, and pass its path. See [`bindings/dart/README.md`](bindings/dart/README.md).
 
 ### R and Mojo
 
