@@ -219,10 +219,10 @@ Check rule by rule in this order, each rule for all keys before the next rule. T
 
 | Id | Rule | Reason |
 |---|---|---|
-| `S1` | The set is at most 262144 bytes of JSON that follows `J1` to `J4`. It does not have to be compact. | `jwks_json` |
-| `S2` | It has a list `keys` with 1 to 64 objects. If `generation` is present, it is an integer from 0 to 2^53 - 1. | `jwks_structure` |
+| `S1` | The set is at most 262144 bytes of JSON that follows `J1` to `J4`. It does not have to be compact, and `J6` only applies to `generation`: numbers in unknown fields are ignored. | `jwks_json` |
+| `S2` | It has a list `keys` with 1 to 64 objects. If `generation` is present, it is an integer from 0 to 2^53 - 1, written as in `J6`: `1.0`, `1e0` and `-0` are refused. | `jwks_structure` |
 | `S3` | No key contains private or shared secret parts: `d`, `p`, `q`, `dp`, `dq`, `qi`, `oth`, `k`. | `jwks_private_key` |
-| `S4` | Skip a key that is not for checking these tokens. A key is for these tokens if `kty` is `OKP`, `crv` is `Ed25519`, `alg` is absent or one of the names in `H3`, `use` is absent or `sig`, and `key_ops` is absent or exactly `["verify"]`. | |
+| `S4` | Skip a key that is not for checking these tokens. A key is for these tokens if `kty` is `OKP`, `crv` is `Ed25519`, `alg` is absent or one of the names in `H3`, `use` is absent or `sig`, and `key_ops` is absent or exactly `["verify"]`. `null` is not absent. | |
 | `S5` | In every remaining key, `kid` follows `H4`, and `x` is base64url as in `T3` and 32 bytes long. Without the highest bit of the last byte, `x` is a number (little endian) below 2^255 - 19. It is a valid point of the curve and not a point of small order. | `jwks_invalid_key` |
 | `S6` | No two remaining keys have the same `kid`. | `jwks_duplicate_kid` |
 | `S7` | At least one key remains. | `jwks_no_key` |
@@ -250,9 +250,10 @@ The last two are also not below 2^255 - 19. Some libraries accept such numbers s
 
 These rules are for a verifier that downloads its key set.
 
-- **A sender never waits for a download.** Check every token with the keys you already have. Download new keys on the side: before the current ones become too old, and when a token names an unknown `kid`.
+- **A sender never waits for a download while you have usable keys.** Check every token with the keys you already have. Download new keys on the side: before the current ones become too old, and when a token names an unknown `kid`.
+- **Only without any usable keys may a sender wait.** A verifier without a background task, for example a library that nobody used for an hour, starts a download that is due when the next token arrives. That token, and others that arrive meanwhile, may wait for this one download, at most 5 seconds. Waiting never starts another download, and it does not shorten the pauses below. If there are still no keys after that, answer `keys_unavailable`.
 - **An unknown `kid` starts a download at most once in 30 seconds**, no matter whether the last download succeeded. Anybody can send tokens with invented ids. The token itself is refused with `key_unknown` at once.
-- **After a failed download, wait longer before each new attempt.** Incoming tokens do not shorten the wait. The only exception is an unknown `kid`, within its own limit of 30 seconds.
+- **After a failed download, pause before the next one.** The pause is at least 1 second after the first failure in a row, then at least 2, 4, 8 and 16 seconds, and at least 30 seconds after every further one. A success starts the count again. Add a random part of up to 20 percent, so that many verifiers do not come at the same moment. Incoming tokens do not shorten the pause. The only exception is an unknown `kid`, within its own limit of 30 seconds.
 - **Having no keys is not a refusal.** If no set was loaded yet, or the current one is older than you allow, you cannot say anything about the token. Report a separate error, `keys_unavailable`, before you look at the token. Answer the sender with HTTP 503, not with 401: the token may be good, and the sender should try again later. The C ABI reports this as `NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE`, without a reason.
 
 ## Rules for the issuer
