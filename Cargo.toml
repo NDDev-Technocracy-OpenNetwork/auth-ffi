@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/auth-verifier-core",
     "crates/auth-ffi",
+    "crates/auth-rule-switch",
     "crates/auth-vectors",
 ]
 
@@ -47,3 +48,9 @@ tokio = { version = "1.48", default-features = false, features = ["rt", "net", "
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
 url = "2.5"
 webpki-roots = "1.0"
+
+# The tests check thousands of signatures. Without this they take minutes instead of seconds.
+[profile.dev.package]
+curve25519-dalek = { opt-level = 3 }
+ed25519-dalek = { opt-level = 3 }
+sha2 = { opt-level = 3 }

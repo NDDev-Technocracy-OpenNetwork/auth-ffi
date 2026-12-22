@@ -6,7 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-description = "Strict pure-Rust Ed25519 (EdDSA) at+jwt and JWKS verifier core"
+description = "Checks Ed25519 access tokens and says who is calling"
+exclude = ["tests/", "examples/"]
 
 [lib]
 name = "nddev_auth_verifier_core"

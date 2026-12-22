@@ -1539,6 +1539,12 @@ impl Builder {
                     format!("{good}\n"),
                     "In some languages $ in a regular expression also matches before a newline.",
                 ),
+                ("with_extra_digit", format!("{good}0"), "37 characters."),
+                (
+                    "without_last_digit",
+                    good[..35].to_owned(),
+                    "35 characters.",
+                ),
                 (
                     "with_wrong_letter",
                     good.replace("4c0a", "4g0a").replace("4d29", "4g29"),
@@ -1649,6 +1655,11 @@ impl Builder {
                 "with_newline",
                 r#"["read\n"]"#.to_owned(),
                 "A control character.",
+            ),
+            (
+                "with_del",
+                "[\"read\u{7f}\"]".to_owned(),
+                "U+007F is a control character.",
             ),
             ("not_ascii", r#"["чтение"]"#.to_owned(), "Only ASCII."),
             ("too_many", scopes(65), "65 scopes."),
