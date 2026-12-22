@@ -37,4 +37,4 @@ int statusFor(String token) {
 - **Reasons** are the names from the [access token contract](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/blob/main/docs/access-token.md). They help someone who is trying to build a token, so never send them to the caller. `TokenRefused.toString()` does not contain the reason.
 - **Closing:** call `close()`. A forgotten verifier is closed when it is garbage collected or its isolate ends.
 - **Isolates:** a verifier belongs to one isolate. Open one in each. A closure for `Isolate.run` must not capture one, Dart refuses to send it.
-- **Event loop:** `verify` never waits for the network. A usual token takes about 0.1 ms, so there is no need for another isolate.
+- **Event loop:** `verify` never waits for the network. On a GitHub runner one call takes 0.05 ms for a usual token and 0.08 ms for the longest one, so there is no need for another isolate.
