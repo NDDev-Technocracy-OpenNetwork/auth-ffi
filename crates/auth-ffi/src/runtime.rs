@@ -343,8 +343,14 @@ async fn run_refresh_loop(mut ctx: RefreshLoopContext) {
             next_wake = next_soft_refresh;
         } else {
             consecutive_failures = consecutive_failures.saturating_add(1);
-            let backoff = compute_backoff(consecutive_failures, fetch_seq);
-            next_wake = Instant::now() + backoff;
+            let now = Instant::now();
+            // An extra download failed while the keys are still fresh: keep the old schedule.
+            let planned = match ctx.state.load().as_ref() {
+                KeysetState::Ready(snap) => snap.soft_refresh_at.filter(|planned| *planned > now),
+                KeysetState::Cold => None,
+            };
+            next_wake = planned
+                .unwrap_or_else(|| now + compute_backoff(consecutive_failures, fetch_seq));
         }
     }
 }

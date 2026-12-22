@@ -40,7 +40,8 @@ pub const NDDEV_AUTH_STATUS_OK: i32 = 0;
 pub const NDDEV_AUTH_STATUS_INVALID_ARGUMENT: i32 = 1;
 /// Unknown, zero, or already-closed verifier handle.
 pub const NDDEV_AUTH_STATUS_INVALID_HANDLE: i32 = 2;
-/// JWKS cache is cold or past its hard expiry cutoff.
+/// There are no keys yet, or they are too old (`keys_unavailable` in the contract). This says
+/// nothing about the token: answer its sender with HTTP 503, not with 401.
 pub const NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE: i32 = 3;
 /// The token is not valid. This is all that its sender may learn.
 pub const NDDEV_AUTH_STATUS_INVALID_TOKEN: i32 = 4;
