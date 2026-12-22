@@ -62,7 +62,7 @@ if (status == NDDEV_AUTH_STATUS_OK) {
 | `tls_ca_pem` | Own root certificates for `jwks_uri`. |
 | `max_jwks_bytes`, `max_jwks_keys` | At most 262144 and 64, which are the defaults. |
 | `jwks_refresh_interval_secs`, `jwks_hard_ttl_secs` | How often keys are refreshed (300), and how long they may be used if that fails (3600). |
-| `http_connect_timeout_ms`, `http_read_timeout_ms`, `unknown_kid_refresh_cooldown_secs` | 3000, 5000 and 10. |
+| `http_connect_timeout_ms`, `http_read_timeout_ms`, `unknown_kid_refresh_cooldown_secs` | 3000, 5000 and 30. The last one is how often a token with an unknown key id may start a download, at least 30. |
 
 A policy with an unknown, repeated or `null` setting is refused. A typing error or an empty variable cannot switch a check off.
 
@@ -115,7 +115,7 @@ The header is [`include/nddev_auth.h`](include/nddev_auth.h).
 | `0` | `OK` | Done |
 | `1` | `INVALID_ARGUMENT` | Wrong pointer, overlapping buffers, or a policy that was refused |
 | `2` | `INVALID_HANDLE` | The verifier does not exist or was closed |
-| `3` | `KEYSET_UNAVAILABLE` | No keys yet, or they are too old |
+| `3` | `KEYSET_UNAVAILABLE` | No keys yet, or they are too old. This is not about the token: answer with HTTP 503, not 401 |
 | `4` | `INVALID_TOKEN` | The token is not valid |
 | `5` | `BUFFER_TOO_SMALL` | `*written` has the size you need |
 | `6` | `BUSY` | Too many open verifiers |

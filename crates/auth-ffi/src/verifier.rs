@@ -123,12 +123,11 @@ impl VerifierEntry {
             return Err((NDDEV_AUTH_STATUS_INVALID_HANDLE, None));
         }
 
+        // Missing and old keys are downloaded by the background task on its own schedule. A
+        // token must not hurry it, or a flood of tokens becomes a flood of requests.
         let guard = self.state.load();
         let snap = match guard.as_ref() {
             KeysetState::Cold => {
-                if let Some(net) = &self.net_task {
-                    net.trigger_refresh();
-                }
                 return Err((NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE, None));
             }
             KeysetState::Ready(snap) => snap,
@@ -136,16 +135,7 @@ impl VerifierEntry {
 
         let now_mono = Instant::now();
         if snap.hard_expire_at.is_some_and(|exp| now_mono >= exp) {
-            if let Some(net) = &self.net_task {
-                net.trigger_refresh();
-            }
             return Err((NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE, None));
-        }
-
-        if snap.soft_refresh_at.is_some_and(|soft| now_mono >= soft) {
-            if let Some(net) = &self.net_task {
-                net.trigger_refresh();
-            }
         }
 
         let internal = (NDDEV_AUTH_STATUS_INTERNAL, None);
@@ -175,7 +165,8 @@ impl VerifierEntry {
         }
     }
 
-    /// Rate-limited, lock-free unknown-kid refresh trigger.
+    /// An unknown key id starts a download at most once per cooldown, even if the last
+    /// download failed.
     fn maybe_trigger_unknown_kid_refresh(&self, now_mono: Instant) {
         let Some(net) = &self.net_task else {
             return;

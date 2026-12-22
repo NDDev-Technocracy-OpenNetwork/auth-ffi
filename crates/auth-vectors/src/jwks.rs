@@ -57,7 +57,7 @@ pub fn test_keys(keys: &Keys) -> Value {
     })
 }
 
-fn unhex(text: &str) -> [u8; 32] {
+pub fn unhex(text: &str) -> [u8; 32] {
     std::array::from_fn(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).expect("hex"))
 }
 
@@ -345,12 +345,43 @@ pub fn cases(keys: &Keys) -> Vec<Case> {
             bytes[31] |= 0x80;
         }
     }
+    // 2^255 - 19 + n is another way to write n. Only those that are points at all.
+    for n in 2..19u8 {
+        let mut bytes = unhex(SMALL_ORDER[5]);
+        bytes[0] += n;
+        if ed25519_dalek::VerifyingKey::from_bytes(&bytes).is_ok_and(|key| !key.is_weak()) {
+            refuse(
+                &format!("x_not_reduced_{n}"),
+                "S5",
+                "jwks_invalid_key",
+                set(&[jwk("k1", bytes)]),
+                "The number is not below 2^255 - 19. Some libraries reduce it silently.",
+            );
+        }
+    }
     refuse(
         "one_bad_key_of_two",
         "S5",
         "jwks_invalid_key",
         set(&[good(), jwk("k2", not_a_point)]),
         "The whole set is refused, not only the bad key.",
+    );
+    refuse(
+        "order_private_part_before_invalid_key",
+        "S3",
+        "jwks_private_key",
+        set(&[
+            jwk("k1", not_a_point),
+            json!({"kty": "NEW", "kid": "n1", "d": "AA"}),
+        ]),
+        "The first key breaks S5, the second S3. Rules go before keys.",
+    );
+    refuse(
+        "order_invalid_key_before_same_kid",
+        "S5",
+        "jwks_invalid_key",
+        set(&[good(), good(), jwk("k2", not_a_point)]),
+        "The second key breaks S6, the third S5. Rules go before keys.",
     );
     refuse(
         "same_kid_twice",
@@ -388,4 +419,85 @@ pub fn cases(keys: &Keys) -> Vec<Case> {
         "A key without a type is skipped.",
     );
     out
+}
+
+/// Whether a new key set may take the place of the current one, rule S8.
+#[derive(Serialize)]
+pub struct Replacement {
+    pub name: &'static str,
+    pub rule: &'static str,
+    pub why: &'static str,
+    pub accept: bool,
+    pub current: String,
+    pub next: String,
+}
+
+pub fn replacements(keys: &Keys) -> Vec<Replacement> {
+    let set = |generation: Option<u32>, key: &ed25519_dalek::SigningKey| {
+        let mut set = json!({"keys": [jwk("k1", key.verifying_key())]});
+        if let Some(generation) = generation {
+            set["generation"] = generation.into();
+        }
+        set.to_string()
+    };
+    let (old, new) = (&keys.access_1, &keys.access_2);
+    let case = |name, accept, current, next, why| Replacement {
+        name,
+        rule: "S8",
+        why,
+        accept,
+        current,
+        next,
+    };
+    vec![
+        case(
+            "higher",
+            true,
+            set(Some(2), old),
+            set(Some(3), new),
+            "The usual change.",
+        ),
+        case(
+            "same_set",
+            true,
+            set(Some(2), old),
+            set(Some(2), old),
+            "Nothing changed.",
+        ),
+        case(
+            "never_counted",
+            true,
+            set(None, old),
+            set(None, new),
+            "The issuer does not count its sets.",
+        ),
+        case(
+            "starts_to_count",
+            true,
+            set(None, old),
+            set(Some(0), new),
+            "The issuer starts to count.",
+        ),
+        case(
+            "lower",
+            false,
+            set(Some(2), old),
+            set(Some(1), new),
+            "An old copy, for example from a cache.",
+        ),
+        case(
+            "same_number_other_keys",
+            false,
+            set(Some(2), old),
+            set(Some(2), new),
+            "One of the two sets is wrong.",
+        ),
+        case(
+            "number_is_gone",
+            false,
+            set(Some(2), old),
+            set(None, new),
+            "It is not clear which set is newer.",
+        ),
+    ]
 }

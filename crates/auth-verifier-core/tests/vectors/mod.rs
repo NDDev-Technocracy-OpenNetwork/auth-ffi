@@ -11,6 +11,7 @@ pub struct Vectors {
     pub policies: Value,
     pub tokens: Vec<Value>,
     pub key_sets: Vec<Value>,
+    pub replacements: Vec<Value>,
 }
 
 impl Vectors {
@@ -24,12 +25,14 @@ impl Vectors {
         let parse = |name| serde_json::from_slice::<Value>(&read(name)).expect("JSON");
         let list = |value: &Value| value.as_array().expect("a list").clone();
         let tokens = parse("tokens.json");
+        let sets = parse("jwks-cases.json");
         Self {
             jwks: read("jwks.json"),
             now: tokens["now"].as_i64().expect("now"),
             policies: tokens["policies"].clone(),
             tokens: list(&tokens["tokens"]),
-            key_sets: list(&parse("jwks-cases.json")["key_sets"]),
+            key_sets: list(&sets["key_sets"]),
+            replacements: list(&sets["replacements"]),
         }
     }
 }

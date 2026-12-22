@@ -38,7 +38,11 @@ fn files() -> Vec<(&'static str, String)> {
         ("jwks.json", text(&jwks::access_keys(&keys))),
         (
             "jwks-cases.json",
-            text(&json!({"contract_version": 2, "key_sets": jwks::cases(&keys)})),
+            text(&json!({
+                "contract_version": 2,
+                "key_sets": jwks::cases(&keys),
+                "replacements": jwks::replacements(&keys),
+            })),
         ),
         ("tokens.json", text(&tokens::build(mint::NOW, false))),
     ]
@@ -143,6 +147,11 @@ mod tests {
             .map(|case| case.rule.expect("a refused token has a rule").to_owned())
             .collect();
         used.extend(sets.iter().map(|case| case.rule.to_owned()));
+        used.extend(
+            jwks::replacements(&Keys::new())
+                .iter()
+                .map(|case| case.rule.to_owned()),
+        );
         assert_eq!(used, rules);
 
         let mut given: BTreeSet<String> = refused

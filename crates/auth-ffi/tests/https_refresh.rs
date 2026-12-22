@@ -304,7 +304,7 @@ fn real_https_jwks_fetch_etag_rotation_guards_and_hard_expiry() {
         "max_jwks_bytes": 4096,
         "jwks_refresh_interval_secs": 300,
         "jwks_hard_ttl_secs": 300,
-        "unknown_kid_refresh_cooldown_secs": 1
+        "unknown_kid_refresh_cooldown_secs": 30
     }))
     .expect("policy json");
 
@@ -426,5 +426,67 @@ fn real_https_jwks_fetch_etag_rotation_guards_and_hard_expiry() {
     );
 
     assert_eq!(nddev_auth_v1_close(handle2), NDDEV_AUTH_STATUS_OK);
+    server.stop();
+}
+
+fn open_with(server: &LocalHttpsJwksServer) -> u64 {
+    let policy = json!({
+        "issuer": ISSUER,
+        "audience": AUDIENCE,
+        "allowed_principal_kinds": ["service"],
+        "jwks_uri": server.url,
+        "tls_ca_pem": server.ca_pem,
+    })
+    .to_string();
+    let mut handle = 0;
+    let status = unsafe { nddev_auth_v1_open(policy.as_ptr(), policy.len(), &raw mut handle) };
+    assert_eq!(status, NDDEV_AUTH_STATUS_OK);
+    handle
+}
+
+/// Sends tokens without a pause and returns how many requests reached the server meanwhile.
+fn requests_during_a_flood(server: &LocalHttpsJwksServer, handle: u64, token: &str, status: i32) -> usize {
+    let before = server.hits.load(Ordering::SeqCst);
+    let end = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < end {
+        assert_eq!(verify_once(handle, token).0, status);
+        thread::sleep(Duration::from_millis(1));
+    }
+    server.hits.load(Ordering::SeqCst) - before
+}
+
+#[test]
+fn a_flood_of_tokens_does_not_become_a_flood_of_downloads() {
+    let known = SigningKey::from_bytes(&[0x11u8; 32]);
+    let stranger = SigningKey::from_bytes(&[0x44u8; 32]);
+    let good = sign_live_token("k1", &known);
+    let unknown = sign_live_token("invented", &stranger);
+
+    // No keys, and the server is down: only the background task tries, with growing pauses.
+    let mut server = LocalHttpsJwksServer::start(MockResponse::ServerError);
+    let handle = open_with(&server);
+    let status = NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE;
+    let requests = requests_during_a_flood(&server, handle, &good, status);
+    assert!((1..=5).contains(&requests), "{requests} requests in two seconds");
+
+    // The server is back: the background task finds the keys without any token.
+    server.set_response(MockResponse::Ok {
+        etag: "\"v1\"".to_owned(),
+        body: jwks_json(1, &[("k1", &known)]),
+    });
+    let before = server.hits.load(Ordering::SeqCst);
+    assert!(wait_until(Duration::from_secs(10), || server.hits.load(Ordering::SeqCst) > before));
+    assert!(wait_until(Duration::from_secs(2), || {
+        verify_once(handle, &good).0 == NDDEV_AUTH_STATUS_OK
+    }));
+
+    // An unknown key id starts one download. It fails, and more tokens do not start another.
+    server.set_response(MockResponse::ServerError);
+    let status = NDDEV_AUTH_STATUS_INVALID_TOKEN;
+    let requests = requests_during_a_flood(&server, handle, &unknown, status);
+    assert_eq!(requests, 1, "requests in two seconds");
+    assert_eq!(verify_once(handle, &good).0, NDDEV_AUTH_STATUS_OK, "the old keys stay in use");
+
+    assert_eq!(nddev_auth_v1_close(handle), NDDEV_AUTH_STATUS_OK);
     server.stop();
 }
