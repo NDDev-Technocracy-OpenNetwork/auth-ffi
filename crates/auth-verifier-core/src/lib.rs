@@ -1,22 +1,41 @@
-//! Pure-Rust, zero-unsafe Ed25519 (`EdDSA`) `at+jwt` and JWKS verifier core.
+//! Checks access tokens and says **who** is calling: which person, service, guest or kiosk,
+//! in which organization and at which place.
 //!
-//! This crate enforces the strict `NDDev` v1 access-token profile:
-//! - Protected header: exact `typ = "at+jwt"`, exact `alg = "EdDSA"`, bounded `kid`,
-//!   no header-supplied keys (`jwk`/`jku`/`x5u`/`x5c`), no `crit` or `b64`.
-//! - Unique JSON keys at every nesting level for headers, payloads, JWKS, and policies.
-//! - Canonical base64url without padding for all three compact JWS segments.
-//! - RFC 8037 public `OKP`/`Ed25519` JWKS keys only, rejecting private fields,
-//!   duplicate `kid`s, and weak small-order points.
-//! - Strict Ed25519 signature verification (`ed25519-dalek` `verify_strict`).
-//! - Checked timestamp arithmetic, ordering, maximum lifetime cap, and bounded clock skew.
+//! It does not say what the caller may do, and it cannot know that a token was revoked. Both
+//! are for your application to check.
+//!
+//! The rules are in the access token contract, `docs/access-token.md` in the repository. The
+//! ids of rules, such as `D5`, are the same here and there.
+//!
+//! - [`verify_access_token`] checks everything.
+//! - [`verify_signed`] is the lower layer: form and signature of a token of any `typ`.
+//! - [`KeySet`] reads a downloaded JWK Set. Keys can also come from anywhere else, as
+//!   [`PublicKey`].
+//!
+//! The modules [`jwks`], [`policy`], [`verify`], [`json_strict`] and [`error`] belong to the
+//! token format of release 0.1. They go away before release 0.2.0.
 
 #![forbid(unsafe_code)]
+
+mod access;
+mod json;
+mod keys;
+mod reason;
+mod refuse;
+mod signed;
 
 pub mod error;
 pub mod json_strict;
 pub mod jwks;
 pub mod policy;
 pub mod verify;
+
+pub use access::{
+    ACCESS_TOKEN_TYP, AccessPolicy, AccessToken, InvalidPolicy, PrincipalKind, verify_access_token,
+};
+pub use keys::{KeySet, PublicKey};
+pub use reason::{Reason, Refused};
+pub use signed::{MAX_TOKEN_BYTES, SignedToken, verify_signed};
 
 pub use error::{JsonStrictError, JwksError, PolicyError, VerifyError};
 pub use jwks::Jwks;
