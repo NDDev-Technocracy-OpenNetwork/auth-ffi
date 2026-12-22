@@ -74,7 +74,7 @@ struct Builder {
     cases: Vec<Case>,
 }
 
-/// `live` keeps a few seconds of distance to every limit that the running clock could cross
+/// `live` keeps at least a minute of distance to every limit that the running clock could cross
 /// between writing the tokens and checking them.
 pub fn build(now: i64, live: bool) -> TokenSet {
     let mut set = Builder {
@@ -1750,7 +1750,7 @@ impl Builder {
                 "shortest_lifetime",
                 "D1",
                 "default",
-                at(edge(0, 20), edge(0, 20), edge(1, 21)),
+                at(edge(0, 30), edge(0, 30), edge(1, 31)),
                 "One second.",
             ),
             (
@@ -1778,7 +1778,7 @@ impl Builder {
                 "exp_at_tolerance",
                 "D5",
                 "default",
-                at(-600, -600, edge(-29, -5)),
+                at(-600, -600, edge(-29, 60)),
                 "Expired 29 seconds ago.",
             ),
             (
