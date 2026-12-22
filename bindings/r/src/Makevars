@@ -1,3 +1,9 @@
+# Requires GNU make. A relative NDDEV_AUTH_PREFIX is resolved against this directory.
+# The rpath has to be absolute: R loads the installed package from another directory.
 NDDEV_AUTH_PREFIX ?= ../../../dist
-PKG_CPPFLAGS = -I"$(NDDEV_AUTH_PREFIX)/include"
-PKG_LIBS = -L"$(NDDEV_AUTH_PREFIX)/lib" -lnddev_auth_verify -Wl,-rpath,"$(NDDEV_AUTH_PREFIX)/lib"
+NDDEV_AUTH_DIR := $(shell cd "$(NDDEV_AUTH_PREFIX)" 2>/dev/null && test -f include/nddev_auth.h && pwd)
+ifeq ($(NDDEV_AUTH_DIR),)
+  $(error NDDEV_AUTH_PREFIX '$(NDDEV_AUTH_PREFIX)' has no include/nddev_auth.h; set it to the absolute path of the staged dist directory)
+endif
+PKG_CPPFLAGS = -I"$(NDDEV_AUTH_DIR)/include"
+PKG_LIBS = -L"$(NDDEV_AUTH_DIR)/lib" -lnddev_auth_verify -Wl,-rpath,"$(NDDEV_AUTH_DIR)/lib"

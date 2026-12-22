@@ -6,4 +6,4 @@ Description: Thin R bindings over libnddev_auth_verify for local, lock-free Ed25
 License: Apache License (>= 2)
 Encoding: UTF-8
 RoxygenNote: 7.3.2
-SystemRequirements: libnddev_auth_verify (>= 1.0)
+SystemRequirements: GNU make, libnddev_auth_verify (>= 1.0)
