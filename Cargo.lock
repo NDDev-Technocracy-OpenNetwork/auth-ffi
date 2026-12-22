@@ -117,7 +117,7 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "auth-rule-switch"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -127,7 +127,7 @@ dependencies = [
 
 [[package]]
 name = "auth-vectors"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -949,7 +949,7 @@ dependencies = [
 
 [[package]]
 name = "nddev-auth-ffi"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "arc-swap",
  "base64 0.22.1",
@@ -971,7 +971,7 @@ dependencies = [
 
 [[package]]
 name = "nddev-auth-verifier-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",

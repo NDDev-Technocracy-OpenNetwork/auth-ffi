@@ -4,6 +4,7 @@ Checks access tokens and says **who** is calling: which person, service, guest o
 
 It does not say what the caller may do, and it cannot know that a token was revoked. Roles, permissions and revocation stay in your application.
 
+- Coming from 0.1? See [`CHANGELOG.md`](CHANGELOG.md).
 - The token format is an open contract: [`docs/access-token.md`](docs/access-token.md). You can write a verifier from it in any language.
 - [`vectors/`](vectors/README.md) has test tokens with the expected answers. Every binding here passes all of them.
 - Tokens are signed with Ed25519 and checked in pure Rust. Keys are downloaded with rustls and AWS-LC. There is no OpenSSL.
@@ -125,7 +126,13 @@ A verifier with only `static_jwks` starts no threads. With `jwks_uri`, all verif
 
 ## Rust
 
-`nddev-auth-verifier-core` has no network and no unsafe code. Keys come from a function, so they can live anywhere:
+`nddev-auth-verifier-core` is not on crates.io. Take the `.crate` file from a [release](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases), or use the tag:
+
+```toml
+nddev-auth-verifier-core = { git = "https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi", tag = "v0.2.0" }
+```
+
+It has no network and no unsafe code. Keys come from a function, so they can live anywhere:
 
 ```rust
 let keys = KeySet::from_json(jwks)?;

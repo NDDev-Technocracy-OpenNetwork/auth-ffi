@@ -35,6 +35,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check that the tag and the version agree
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: test "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)" = "${GITHUB_REF_NAME}"
+
       - name: Test workspace
         run: cargo test --workspace --locked
 
@@ -45,11 +50,11 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          TAG="${GITHUB_REF_NAME}"
+          TAG="${GITHUB_REF_NAME//\//-}"
           PKG_DIR="auth-ffi-${TAG}-${{ matrix.target }}"
           ./scripts/stage-artifacts.sh release "${PKG_DIR}"
-          cp LICENSE README.md "${PKG_DIR}/"
-          cp -r vectors "${PKG_DIR}/vectors"
+          cp LICENSE README.md CHANGELOG.md "${PKG_DIR}/"
+          cp -r vectors docs "${PKG_DIR}/"
           ABS_PKG_DIR="$(pwd)/${PKG_DIR}"
           if [ "$(uname -s)" = "Darwin" ]; then
             otool -L "${PKG_DIR}/lib/libnddev_auth_verify.1.dylib"
@@ -76,14 +81,15 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $tag = $env:GITHUB_REF_NAME
+          $tag = $env:GITHUB_REF_NAME -replace "/", "-"
           $pkgDir = "auth-ffi-${tag}-${{ matrix.target }}"
           New-Item -ItemType Directory -Force -Path "$pkgDir/include", "$pkgDir/lib", "release-assets" | Out-Null
           Copy-Item include/nddev_auth.h "$pkgDir/include/nddev_auth.h"
           Copy-Item target/release/nddev_auth_verify.dll "$pkgDir/lib/nddev_auth_verify.dll"
           Copy-Item target/release/nddev_auth_verify.dll.lib "$pkgDir/lib/nddev_auth_verify.dll.lib"
-          Copy-Item LICENSE, README.md "$pkgDir/"
+          Copy-Item LICENSE, README.md, CHANGELOG.md "$pkgDir/"
           Copy-Item -Recurse vectors "$pkgDir/vectors"
+          Copy-Item -Recurse docs "$pkgDir/docs"
 
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vsPath = & $vswhere -latest -property installationPath
@@ -119,6 +125,14 @@ jobs:
 
           Compress-Archive -Path $pkgDir -DestinationPath "release-assets/${pkgDir}.zip"
 
+      # The same file for every platform, so one of them is enough.
+      - name: Package the verifier crate
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          cargo package -p nddev-auth-verifier-core --locked
+          cp "${CARGO_TARGET_DIR:-target}"/package/nddev-auth-verifier-core-*.crate release-assets/
+          ./scripts/check-no-rule-switch.sh "auth-ffi-${GITHUB_REF_NAME//\//-}-${{ matrix.target }}/lib/libnddev_auth_verify.so.1"
+
       - name: Upload target archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -151,7 +165,7 @@ jobs:
       - name: Copy standalone C23 header and generate SHA-256 checksums
         run: |
           cp include/nddev_auth.h release-bundle/nddev_auth.h
-          (cd release-bundle && sha256sum auth-ffi-* nddev_auth.h > SHA256SUMS.txt)
+          (cd release-bundle && sha256sum auth-ffi-* nddev-auth-verifier-core-*.crate nddev_auth.h > SHA256SUMS.txt)
           cat release-bundle/SHA256SUMS.txt
 
       - name: Attest build provenance
@@ -163,6 +177,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # The part of CHANGELOG.md about this version.
+          awk -v version="${GITHUB_REF_NAME#v}" '/^## /{on = ($2 == version); next} on' CHANGELOG.md > release-notes.md
+          test -s release-notes.md
           gh release create "${GITHUB_REF_NAME}" release-bundle/* \
             --title "${GITHUB_REF_NAME}" \
-            --generate-notes
+            --notes-file release-notes.md
