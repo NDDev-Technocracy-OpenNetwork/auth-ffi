@@ -57,6 +57,9 @@ jobs:
           cargo build --release -p nddev-auth-ffi --locked
           ./scripts/stage-artifacts.sh release dist
 
+      - name: Verify that the published crate and the library have no rule switch
+        run: ./scripts/check-no-rule-switch.sh dist/lib/libnddev_auth_verify.so.1
+
       - name: Verify ELF SONAME, zero libssl/libcrypto, and strict symbol allowlist
         run: |
           readelf -d dist/lib/libnddev_auth_verify.so.1
