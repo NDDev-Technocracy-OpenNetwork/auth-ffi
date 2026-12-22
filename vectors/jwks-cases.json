@@ -532,6 +532,86 @@
     },
     {
       "accept": false,
+      "jwks": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"8P_______________________________________38\"}]}",
+      "name": "x_not_reduced_3",
+      "reason": "jwks_invalid_key",
+      "rule": "S5",
+      "why": "The number is not below 2^255 - 19. Some libraries reduce it silently."
+    },
+    {
+      "accept": false,
+      "jwks": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"8f_______________________________________38\"}]}",
+      "name": "x_not_reduced_4",
+      "reason": "jwks_invalid_key",
+      "rule": "S5",
+      "why": "The number is not below 2^255 - 19. Some libraries reduce it silently."
+    },
+    {
+      "accept": false,
+      "jwks": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"8v_______________________________________38\"}]}",
+      "name": "x_not_reduced_5",
+      "reason": "jwks_invalid_key",
+      "rule": "S5",
+      "why": "The number is not below 2^255 - 19. Some libraries reduce it silently."
+    },
+    {
+      "accept": false,
+      "jwks": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"8________________________________________38\"}]}",
+      "name": "x_not_reduced_6",
+      "reason": "jwks_invalid_key",
+      "rule": "S5",
+      "why": "The number is not below 2^255 - 19. Some libraries reduce it silently."
+    },
+    {
+      "accept": false,
+      "jwks": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"9v_______________________________________38\"}]}",
+      "name": "x_not_reduced_9",
+      "reason": "jwks_invalid_key",
+      "rule": "S5",
+      "why": "The number is not below 2^255 - 19. Some libraries reduce it silently."
+    },
+    {
+      "accept": false,
+      "jwks": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"9________________________________________38\"}]}",
+      "name": "x_not_reduced_10",
+      "reason": "jwks_invalid_key",
+      "rule": "S5",
+      "why": "The number is not below 2^255 - 19. Some libraries reduce it silently."
+    },
+    {
+      "accept": false,
+      "jwks": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"-________________________________________38\"}]}",
+      "name": "x_not_reduced_14",
+      "reason": "jwks_invalid_key",
+      "rule": "S5",
+      "why": "The number is not below 2^255 - 19. Some libraries reduce it silently."
+    },
+    {
+      "accept": false,
+      "jwks": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"_P_______________________________________38\"}]}",
+      "name": "x_not_reduced_15",
+      "reason": "jwks_invalid_key",
+      "rule": "S5",
+      "why": "The number is not below 2^255 - 19. Some libraries reduce it silently."
+    },
+    {
+      "accept": false,
+      "jwks": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"_f_______________________________________38\"}]}",
+      "name": "x_not_reduced_16",
+      "reason": "jwks_invalid_key",
+      "rule": "S5",
+      "why": "The number is not below 2^255 - 19. Some libraries reduce it silently."
+    },
+    {
+      "accept": false,
+      "jwks": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"_________________________________________38\"}]}",
+      "name": "x_not_reduced_18",
+      "reason": "jwks_invalid_key",
+      "rule": "S5",
+      "why": "The number is not below 2^255 - 19. Some libraries reduce it silently."
+    },
+    {
+      "accept": false,
       "jwks": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\"},{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k2\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"AgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}]}",
       "name": "one_bad_key_of_two",
       "reason": "jwks_invalid_key",
@@ -593,6 +673,64 @@
       "reason": "jwks_no_key",
       "rule": "S7",
       "why": "A key without a type is skipped."
+    }
+  ],
+  "replacements": [
+    {
+      "accept": true,
+      "current": "{\"generation\":2,\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\"}]}",
+      "name": "higher",
+      "next": "{\"generation\":3,\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\"}]}",
+      "rule": "S8",
+      "why": "The usual change."
+    },
+    {
+      "accept": true,
+      "current": "{\"generation\":2,\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\"}]}",
+      "name": "same_set",
+      "next": "{\"generation\":2,\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\"}]}",
+      "rule": "S8",
+      "why": "Nothing changed."
+    },
+    {
+      "accept": true,
+      "current": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\"}]}",
+      "name": "never_counted",
+      "next": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\"}]}",
+      "rule": "S8",
+      "why": "The issuer does not count its sets."
+    },
+    {
+      "accept": true,
+      "current": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\"}]}",
+      "name": "starts_to_count",
+      "next": "{\"generation\":0,\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\"}]}",
+      "rule": "S8",
+      "why": "The issuer starts to count."
+    },
+    {
+      "accept": false,
+      "current": "{\"generation\":2,\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\"}]}",
+      "name": "lower",
+      "next": "{\"generation\":1,\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\"}]}",
+      "rule": "S8",
+      "why": "An old copy, for example from a cache."
+    },
+    {
+      "accept": false,
+      "current": "{\"generation\":2,\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\"}]}",
+      "name": "same_number_other_keys",
+      "next": "{\"generation\":2,\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\"}]}",
+      "rule": "S8",
+      "why": "One of the two sets is wrong."
+    },
+    {
+      "accept": false,
+      "current": "{\"generation\":2,\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\"}]}",
+      "name": "number_is_gone",
+      "next": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\"}]}",
+      "rule": "S8",
+      "why": "It is not clear which set is newer."
     }
   ]
 }

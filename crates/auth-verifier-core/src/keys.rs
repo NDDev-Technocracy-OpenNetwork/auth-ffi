@@ -20,9 +20,11 @@ const PRIVATE_PARTS: [&str; 8] = ["d", "p", "q", "dp", "dq", "qi", "oth", "k"];
 pub struct PublicKey(VerifyingKey);
 
 impl PublicKey {
-    /// Takes the 32 bytes of RFC 8032. Refuses bytes that are not a point of the curve or
-    /// are a point of small order.
+    /// Takes the 32 bytes of RFC 8032. Refuses bytes that are not a point of the curve, are a
+    /// point of small order, or write the point in a second way.
     pub fn from_bytes(bytes: &[u8; 32]) -> Result<Self, Refused> {
+        // The library would accept a larger number and reduce it.
+        require(is_below_field_prime(bytes), "S5", Reason::JwksInvalidKey)?;
         match VerifyingKey::from_bytes(bytes) {
             Ok(key) => {
                 require(!key.is_weak(), "S5", Reason::JwksInvalidKey)?;
@@ -39,6 +41,7 @@ impl PublicKey {
         self.0.to_bytes()
     }
 
+    /// Rule K2. The strict check also refuses an `R` of small order.
     pub(crate) fn verify(self, message: &[u8], signature: &[u8]) -> bool {
         Signature::from_slice(signature)
             .is_ok_and(|signature| self.0.verify_strict(message, &signature).is_ok())
@@ -122,7 +125,7 @@ impl KeySet {
         self.generation
     }
 
-    /// Whether `next` may take the place of this set: its generation must not be lower or
+    /// Rule S8, whether `next` may take the place of this set: its generation must not be lower or
     /// absent, and the same generation must have the same keys.
     pub fn may_be_replaced_by(&self, next: &Self) -> bool {
         match (self.generation, next.generation) {
@@ -133,6 +136,12 @@ impl KeySet {
             }
         }
     }
+}
+
+/// Whether the number without the sign bit is below 2^255 - 19.
+fn is_below_field_prime(bytes: &[u8; 32]) -> bool {
+    let [lowest, middle @ .., highest] = bytes;
+    *lowest < 0xed || highest & 0x7f != 0x7f || middle.iter().any(|byte| *byte != 0xff)
 }
 
 /// Rule S4.

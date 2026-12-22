@@ -25,7 +25,7 @@ A verifier that skips a token of the set does not follow the contract.
 | `rule` | The rule of the contract that decides. For an accepted token it is the rule whose limit is tested. |
 | `why` | One sentence for the person who reads a failed test. |
 
-`jwks-cases.json` works the same way. `jwks` is the key set as text, `kids` are the ids of the keys that remain after the others were skipped.
+`jwks-cases.json` works the same way. `jwks` is the key set as text, `kids` are the ids of the keys that remain after the others were skipped. `replacements` tests rule `S8`: `current` is the set you have, `next` is the one you downloaded, and `accept` says whether to take it.
 
 ## How the files are made
 
