@@ -1,0 +1,41 @@
+# GitHub gives up on a job if it finds no machine for it within 15 minutes. The job ends as
+# "cancelled" without a single step, and the whole run looks failed although no code ran. This
+# happens to macOS. Here such a job is started again.
+#
+# A run in which any job really failed is left alone.
+name: Retry unassigned runner
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retry:
+    name: Start jobs again that never got a machine
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 5
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the job again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+          JOBS: repos/${{ github.repository }}/actions/jobs
+        run: |
+          gh api "${RUN}/jobs?per_page=100" > jobs.json
+          unfinished='[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]'
+          unassigned='.conclusion == "cancelled" and (.steps | length) == 0'
+          if ! jq -e "${unfinished} | length > 0 and all(.[]; ${unassigned})" jobs.json; then
+            echo "A job failed for another reason. Nothing to do."
+            exit 0
+          fi
+          # One at a time: a run that is going on cannot be started again. When it ends, this
+          # workflow runs once more and takes the next job.
+          job="$(jq -r "${unfinished} | first | .id" jobs.json)"
+          jq -r "${unfinished} | first | .name" jobs.json
+          gh api -X POST "${JOBS}/${job}/rerun"
