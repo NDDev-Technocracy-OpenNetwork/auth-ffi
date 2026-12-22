@@ -69,7 +69,7 @@ jobs:
           fi
           readelf -d dist/lib/libnddev_auth_verify.so.1 | grep -F '[libnddev_auth_verify.so.1]'
           exported="$(readelf --dyn-syms -W dist/lib/libnddev_auth_verify.so.1 | awk '$5 == "GLOBAL" && $7 != "UND" {print $8}' | sort)"
-          expected="$(printf '%s\n' nddev_auth_v1_abi_version nddev_auth_v1_close nddev_auth_v1_open nddev_auth_v1_refresh nddev_auth_v1_verify)"
+          expected="$(printf '%s\n' nddev_auth_v1_abi_version nddev_auth_v1_close nddev_auth_v1_open nddev_auth_v1_reason_name nddev_auth_v1_refresh nddev_auth_v1_verify nddev_auth_v1_verify_with_reason)"
           if [ "$exported" != "$expected" ]; then
             echo "ERROR: Unexpected exported symbols:" >&2
             echo "$exported" >&2
@@ -153,16 +153,21 @@ jobs:
           cmd /c "call `"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I dist\include bindings\c23\test_nddev_auth.c /Fe:test_c23.exe /link dist\lib\nddev_auth_verify.dll.lib"
           if ($LASTEXITCODE -ne 0) { throw "C23 MSVC build failed" }
 
+          cmd /c "call `"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I dist\include bindings\c23\test_old_header.c /Fe:test_old_header.exe /link dist\lib\nddev_auth_verify.dll.lib"
+          if ($LASTEXITCODE -ne 0) { throw "old header MSVC build failed" }
+
           cmd /c "call `"$vcvars`" && cl /nologo /EHsc /W4 /WX /std:c++latest /I bindings\cpp23\include /I dist\include bindings\cpp23\test_nddev_auth.cpp /Fe:test_cpp23.exe /link dist\lib\nddev_auth_verify.dll.lib"
           if ($LASTEXITCODE -ne 0) { throw "C++23 MSVC build failed" }
 
-          cargo run --locked -p nddev-auth-verifier-core --example generate_vectors -- --live live_vectors.json
+          cargo run --locked -p auth-vectors -- --live live
           if ($LASTEXITCODE -ne 0) { throw "vector generation failed" }
 
           $env:PATH = "$(Resolve-Path dist\lib);$env:PATH"
-          .\test_c23.exe vectors\v1\jwks_primary.json vectors\v1\jwks_rotated.json live_vectors.json (Resolve-Path dist\lib\nddev_auth_verify.dll)
+          .\test_c23.exe live (Resolve-Path dist\lib\nddev_auth_verify.dll)
           if ($LASTEXITCODE -ne 0) { throw "C23 smoke test failed" }
-          .\test_cpp23.exe vectors\v1\jwks_primary.json vectors\v1\jwks_rotated.json live_vectors.json
+          .\test_old_header.exe live
+          if ($LASTEXITCODE -ne 0) { throw "old header test failed" }
+          .\test_cpp23.exe live
           if ($LASTEXITCODE -ne 0) { throw "C++23 smoke test failed" }
 
   r-binding:

@@ -5,7 +5,7 @@ PROFILE="${1:-debug}"
 OUT_DIR="${2:-dist}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TARGET_DIR="${ROOT_DIR}/target/${PROFILE}"
+TARGET_DIR="${CARGO_TARGET_DIR:-${ROOT_DIR}/target}/${PROFILE}"
 LIB_DIR="${OUT_DIR}/lib"
 INC_DIR="${OUT_DIR}/include"
 

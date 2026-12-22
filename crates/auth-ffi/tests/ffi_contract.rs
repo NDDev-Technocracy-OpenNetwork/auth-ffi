@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 const ISSUER: &str = "https://issuer.example.test";
 const AUDIENCE: &str = "https://api.example.test";
+const TENANT: &str = "0b9d6c1e-52f4-4c0a-8a57-1d3e5f7a9b01";
 
 fn now_unix() -> i64 {
     SystemTime::now()
@@ -39,6 +40,7 @@ fn static_policy_json(kid: &str, sk: &SigningKey) -> Vec<u8> {
     serde_json::to_vec(&json!({
         "issuer": ISSUER,
         "audience": AUDIENCE,
+        "allowed_principal_kinds": ["service"],
         "clock_skew_secs": 30,
         "max_token_lifetime_secs": 3600,
         "static_jwks": {
@@ -60,7 +62,7 @@ fn static_policy_json(kid: &str, sk: &SigningKey) -> Vec<u8> {
 #[test]
 fn abi_version_and_invalid_arguments() {
     assert_eq!(nddev_auth_v1_abi_version(), NDDEV_AUTH_V1_ABI_VERSION);
-    assert_eq!(nddev_auth_v1_abi_version(), 0x0001_0000);
+    assert_eq!(nddev_auth_v1_abi_version(), 0x0001_0001);
 
     let mut handle: u64 = 99;
     unsafe {
@@ -103,14 +105,16 @@ fn size_query_short_buffer_zero_partial_and_handle_generation_safety() {
         &json!({
             "iss": ISSUER,
             "aud": AUDIENCE,
-            "sub": "user-42",
+            "sub": "service:cli-1",
             "client_id": "cli-1",
+            "token_use": "access",
+            "principal_kind": "service",
             "jti": "jti-42",
             "iat": now - 5,
             "nbf": now - 5,
             "exp": now + 600,
-            "tenant": "t-1",
-            "scope": "read write"
+            "tenant_id": TENANT,
+            "scopes": ["read", "write"]
         }),
     );
 
@@ -167,9 +171,10 @@ fn size_query_short_buffer_zero_partial_and_handle_generation_safety() {
     assert_eq!(out_written, required);
     assert!(!out_buf.contains(&0));
     let claims: Value = serde_json::from_slice(&out_buf).expect("valid claims JSON");
-    assert_eq!(claims["schema_version"], 1);
-    assert_eq!(claims["sub"], "user-42");
-    assert_eq!(claims["tenant"], "t-1");
+    assert_eq!(claims["schema_version"], 2);
+    assert_eq!(claims["sub"], "service:cli-1");
+    assert_eq!(claims["tenant_id"], TENANT);
+    assert_eq!(claims["principal_kind"], "service");
     assert_eq!(claims["scopes"], json!(["read", "write"]));
 
     // 4. Error zeroes *written
@@ -244,8 +249,12 @@ fn concurrent_verify_and_close_is_memory_and_race_safe() {
         &json!({
             "iss": ISSUER,
             "aud": AUDIENCE,
-            "sub": "concurrent-user",
+            "sub": "service:cli-conc",
             "client_id": "cli-conc",
+            "token_use": "access",
+            "principal_kind": "service",
+            "tenant_id": TENANT,
+            "scopes": [],
             "jti": "jti-conc",
             "iat": now - 5,
             "nbf": now - 5,

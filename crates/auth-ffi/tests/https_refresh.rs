@@ -236,8 +236,12 @@ fn sign_live_token(kid: &str, sk: &SigningKey) -> String {
     let payload = json!({
         "iss": ISSUER,
         "aud": AUDIENCE,
-        "sub": "https-user",
+        "sub": "service:cli-https",
         "client_id": "cli-https",
+        "token_use": "access",
+        "principal_kind": "service",
+        "tenant_id": "0b9d6c1e-52f4-4c0a-8a57-1d3e5f7a9b01",
+        "scopes": [],
         "jti": format!("jti-{kid}"),
         "iat": now - 5,
         "nbf": now - 5,
@@ -294,6 +298,7 @@ fn real_https_jwks_fetch_etag_rotation_guards_and_hard_expiry() {
     let policy = serde_json::to_vec(&json!({
         "issuer": ISSUER,
         "audience": AUDIENCE,
+        "allowed_principal_kinds": ["service"],
         "jwks_uri": server.url,
         "tls_ca_pem": server.ca_pem,
         "max_jwks_bytes": 4096,
@@ -394,6 +399,7 @@ fn real_https_jwks_fetch_etag_rotation_guards_and_hard_expiry() {
     let short_policy = serde_json::to_vec(&json!({
         "issuer": ISSUER,
         "audience": AUDIENCE,
+        "allowed_principal_kinds": ["service"],
         "jwks_uri": server.url,
         "tls_ca_pem": server.ca_pem,
         "jwks_refresh_interval_secs": 1,

@@ -42,6 +42,7 @@ static nddev_auth_r_box_t *extract_box(SEXP ext) {
     return (nddev_auth_r_box_t *)R_ExternalPtrAddr(ext);
 }
 
+/* Returns 0 for an empty vector. For a token that is fine: the library refuses it. */
 static int checked_raw_len(SEXP raw_vec, const uint8_t **out_ptr, size_t *out_len) {
     if (TYPEOF(raw_vec) != RAWSXP) {
         return 0;
@@ -99,28 +100,32 @@ static SEXP r_nddev_auth_verify(SEXP ext, SEXP jwt_raw) {
     nddev_auth_r_box_t *box = extract_box(ext);
     const uint8_t *jwt_ptr = NULL;
     size_t jwt_len = 0;
-    if (!checked_raw_len(jwt_raw, &jwt_ptr, &jwt_len)) {
-        Rf_error("jwt must be a non-empty raw vector");
+    if (TYPEOF(jwt_raw) != RAWSXP) {
+        Rf_error("jwt must be a raw vector");
     }
+    (void)checked_raw_len(jwt_raw, &jwt_ptr, &jwt_len);
 
     int32_t status = NDDEV_AUTH_STATUS_INVALID_HANDLE;
     uint8_t stack_buf[NDDEV_AUTH_V1_MAX_OUTPUT_BYTES];
     size_t written = 0;
+    int32_t reason = 0;
 
     if (box != NULL && box->handle != 0) {
-        status = nddev_auth_v1_verify(
+        status = nddev_auth_v1_verify_with_reason(
             box->handle,
             jwt_ptr,
             jwt_len,
             stack_buf,
             sizeof(stack_buf),
-            &written);
+            &written,
+            &reason);
     }
 
-    SEXP result = PROTECT(Rf_allocVector(VECSXP, 2));
-    SEXP names = PROTECT(Rf_allocVector(STRSXP, 2));
+    SEXP result = PROTECT(Rf_allocVector(VECSXP, 3));
+    SEXP names = PROTECT(Rf_allocVector(STRSXP, 3));
     SET_STRING_ELT(names, 0, Rf_mkChar("status"));
     SET_STRING_ELT(names, 1, Rf_mkChar("claims"));
+    SET_STRING_ELT(names, 2, Rf_mkChar("reason"));
     Rf_setAttrib(result, R_NamesSymbol, names);
 
     SET_VECTOR_ELT(result, 0, Rf_ScalarInteger((int)status));
@@ -133,6 +138,9 @@ static SEXP r_nddev_auth_verify(SEXP ext, SEXP jwt_raw) {
         UNPROTECT(1);
     } else {
         SET_VECTOR_ELT(result, 1, R_NilValue);
+    }
+    if (reason != 0) {
+        SET_VECTOR_ELT(result, 2, Rf_mkString(nddev_auth_v1_reason_name(reason)));
     }
 
     UNPROTECT(2);

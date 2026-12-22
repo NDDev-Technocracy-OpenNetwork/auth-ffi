@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-#' Return the underlying C ABI version (0x00010000).
+#' Return the underlying C ABI version (65537 for 1.1).
 #' @export
 nddev_auth_abi_version <- function() {
   .Call(C_r_nddev_auth_abi_version)
@@ -19,8 +19,11 @@ nddev_auth_refresh <- function(handle) {
   .Call(C_r_nddev_auth_refresh, handle)
 }
 
-#' Verify a compact Ed25519 at+jwt token locally.
-#' Returns list(status = integer(1), claims = raw() or NULL).
+#' Check an access token with the keys that are already loaded.
+#'
+#' Returns list(status = integer(1), claims = raw() or NULL, reason = character(1) or NULL).
+#' `claims` is the answer as JSON: who is calling, not what the caller may do.
+#' `reason` says why the token was refused. It is for your log. Never show it to the sender.
 #' @export
 nddev_auth_verify <- function(handle, jwt) {
   raw_jwt <- if (is.raw(jwt)) jwt else charToRaw(enc2utf8(as.character(jwt)[1L]))

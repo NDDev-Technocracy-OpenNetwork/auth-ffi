@@ -3,11 +3,13 @@
 //! ```sh
 //! cargo run -p auth-vectors             # write the files
 //! cargo run -p auth-vectors -- --check  # compare the files with what would be written
+//! cargo run -p auth-vectors -- --live <directory>  # for the C ABI, see live.rs
 //! ```
 
 #![forbid(unsafe_code)]
 
 mod jwks;
+mod live;
 mod mint;
 mod tokens;
 
@@ -38,7 +40,7 @@ fn files() -> Vec<(&'static str, String)> {
             "jwks-cases.json",
             text(&json!({"contract_version": 2, "key_sets": jwks::cases(&keys)})),
         ),
-        ("tokens.json", text(&tokens::build())),
+        ("tokens.json", text(&tokens::build(mint::NOW, false))),
     ]
 }
 
@@ -74,8 +76,12 @@ fn main() -> ExitCode {
             }
             ExitCode::from(u8::from(!outdated.is_empty()))
         }
+        ["--live", directory] => {
+            live::write(directory.as_ref());
+            ExitCode::SUCCESS
+        }
         _ => {
-            eprintln!("usage: auth-vectors [--check]");
+            eprintln!("usage: auth-vectors [--check | --live <directory>]");
             ExitCode::from(2)
         }
     }
@@ -128,7 +134,7 @@ mod tests {
     fn every_rule_and_reason_of_the_contract_has_a_test() {
         let (rules, reasons) = contract();
         assert!(rules.len() > 40, "the tables were not read: {rules:?}");
-        let tokens = tokens::build().tokens;
+        let tokens = tokens::build(mint::NOW, false).tokens;
         let sets = jwks::cases(&Keys::new());
 
         let refused = tokens.iter().filter(|case| !case.accept);
@@ -151,7 +157,7 @@ mod tests {
 
     #[test]
     fn names_are_unique_and_policies_exist() {
-        let set = tokens::build();
+        let set = tokens::build(mint::NOW, false);
         let names: BTreeSet<&str> = set.tokens.iter().map(|case| case.name.as_str()).collect();
         assert_eq!(names.len(), set.tokens.len());
         let used: BTreeSet<&str> = set.tokens.iter().map(|case| case.policy).collect();

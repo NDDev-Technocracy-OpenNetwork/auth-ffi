@@ -9,8 +9,6 @@ Use these files to check a verifier of the [access token contract](../docs/acces
 | `jwks-cases.json` | Other key sets, good and bad, to test how you read a key set. |
 | `keys.json` | The private keys, in case you want to sign more tokens. They are public test data: never use them for anything else. |
 
-The directory `v1/` belongs to the older format of auth-ffi 0.1. Do not use it for new code. It will be removed in 0.2.0.
-
 ## How to use the tokens
 
 1. Read `jwks.json` once.
@@ -36,6 +34,9 @@ A small program writes them, and the same source always gives the same bytes:
 ```sh
 cargo run -p auth-vectors             # write the files
 cargo run -p auth-vectors -- --check  # compare them with what would be written
+
+# The same tokens signed for the current time, for a program that cannot choose the time:
+cargo run -p auth-vectors -- --live <directory>
 ```
 
 Do not edit the JSON by hand. Change `crates/auth-vectors/` and run the program again. A test in CI fails if the files and the program differ, or if a rule or a reason of the contract has no token.

@@ -9,7 +9,6 @@ use std::time::{Duration, Instant};
 
 use arc_swap::ArcSwap;
 use http::{HeaderValue, StatusCode};
-use nddev_auth_verifier_core::{Jwks, Policy};
 use reqwest::header::{CACHE_CONTROL, ETAG, IF_NONE_MATCH};
 use rustls::crypto::aws_lc_rs;
 use rustls::{ClientConfig, RootCertStore};
@@ -17,6 +16,7 @@ use rustls_pki_types::CertificateDer;
 use rustls_pki_types::pem::PemObject;
 use tokio::sync::{Notify, oneshot, watch};
 
+use crate::policy::Policy;
 use crate::verifier::{KeysetSnapshot, KeysetState};
 use crate::{NDDEV_AUTH_STATUS_INTERNAL, NDDEV_AUTH_STATUS_INVALID_ARGUMENT};
 
@@ -73,7 +73,7 @@ pub(crate) fn build_https_client(policy: &Policy) -> Result<reqwest::Client, i32
         .no_proxy()
         .connect_timeout(Duration::from_millis(policy.http_connect_timeout_ms))
         .timeout(Duration::from_millis(policy.http_read_timeout_ms))
-        .user_agent("nddev-auth-ffi/0.1")
+        .user_agent(concat!("nddev-auth-ffi/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|_| NDDEV_AUTH_STATUS_INTERNAL)
 }
@@ -421,14 +421,13 @@ async fn fetch_once(
         body.extend_from_slice(&chunk);
     }
 
-    let parsed_jwks =
-        Jwks::from_json_bytes(&body, policy.max_jwks_bytes, policy.max_jwks_keys).map_err(|_| ())?;
+    let parsed_jwks = policy.read_jwks(&body).ok_or(())?;
 
     // Reject regressing or conflicting generations if an active snapshot already exists.
     if let KeysetState::Ready(prev) = current_state.as_ref() {
-        prev.jwks
-            .check_monotonic_upgrade(&parsed_jwks)
-            .map_err(|_| ())?;
+        if !prev.jwks.may_be_replaced_by(&parsed_jwks) {
+            return Err(());
+        }
     }
 
     let etag = extract_etag(resp.headers());
@@ -511,8 +510,8 @@ mod tests {
             .expect("test tokio rt");
 
         rt.block_on(async {
-            let policy = Policy::from_json_bytes(
-                br#"{"issuer":"https://issuer.example.test","audience":"https://api.example.test","jwks_uri":"https://127.0.0.1:1/jwks.json","jwks_refresh_interval_secs":60,"jwks_hard_ttl_secs":120}"#,
+            let policy = Policy::from_json(
+                br#"{"issuer":"https://issuer.example.test","audience":"https://api.example.test","allowed_principal_kinds":["interactive"],"jwks_uri":"https://127.0.0.1:1/jwks.json","jwks_refresh_interval_secs":60,"jwks_hard_ttl_secs":120}"#,
             )
             .expect("valid policy");
             let client = build_https_client(&policy).expect("build client");
