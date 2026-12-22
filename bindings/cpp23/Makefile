@@ -12,9 +12,9 @@ test_nddev_auth: test_nddev_auth.cpp include/nddev_auth.hpp $(DIST_DIR)/include/
 	$(CXX) $(CXXFLAGS) test_nddev_auth.cpp -o $@ $(LDFLAGS)
 
 test: test_nddev_auth
-	cargo run --manifest-path $(ROOT)/Cargo.toml -p nddev-auth-verifier-core --example generate_vectors -- --live live_vectors.json
-	./test_nddev_auth $(ROOT)/vectors/v1/jwks_primary.json $(ROOT)/vectors/v1/jwks_rotated.json live_vectors.json
-	rm -f live_vectors.json
+	cargo run --manifest-path $(ROOT)/Cargo.toml --locked -p auth-vectors -- --live live
+	./test_nddev_auth live
+	rm -rf live
 
 clean:
-	rm -f test_nddev_auth live_vectors.json
+	rm -rf test_nddev_auth live

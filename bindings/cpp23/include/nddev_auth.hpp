@@ -25,6 +25,18 @@ enum class Status : int32_t {
     Internal = NDDEV_AUTH_STATUS_INTERNAL,
 };
 
+/// Why a token was not accepted.
+struct Failure {
+    Status status = Status::Internal;
+    /// One of `NDDEV_AUTH_REASON_*` if `status` is `InvalidToken`, otherwise 0.
+    int32_t reason = 0;
+
+    /// Name of the reason, for your log. Never show it to the sender of the token.
+    [[nodiscard]] std::string_view reason_name() const noexcept {
+        return nddev_auth_v1_reason_name(reason);
+    }
+};
+
 [[nodiscard]] inline uint32_t abi_version() noexcept {
     return nddev_auth_v1_abi_version();
 }
@@ -92,12 +104,30 @@ public:
         return {};
     }
 
-    /// Verifies a compact `at+jwt` token locally and returns the verified UTF-8 JSON claims.
+    /// Checks a token and returns the answer as JSON, or the status and the reason.
+    [[nodiscard]] std::expected<std::string, Failure> verify_with_reason(
+        std::string_view jwt) const {
+        std::string out(NDDEV_AUTH_V1_MAX_OUTPUT_BYTES, '\0');
+        size_t written = 0;
+        int32_t reason = 0;
+        const int32_t rc = nddev_auth_v1_verify_with_reason(
+            handle_,
+            reinterpret_cast<const uint8_t*>(jwt.data()),
+            jwt.size(),
+            reinterpret_cast<uint8_t*>(out.data()),
+            out.size(),
+            &written,
+            &reason);
+        if (rc != NDDEV_AUTH_STATUS_OK) {
+            return std::unexpected(Failure{static_cast<Status>(rc), reason});
+        }
+        out.resize(written);
+        return out;
+    }
+
+    /// Checks a token and returns the answer as UTF-8 JSON. An empty token is not valid.
     [[nodiscard]] std::expected<std::vector<uint8_t>, Status> verify_bytes(
         std::span<const uint8_t> jwt) const {
-        if (jwt.empty()) {
-            return std::unexpected(Status::InvalidArgument);
-        }
         std::vector<uint8_t> out(NDDEV_AUTH_V1_MAX_OUTPUT_BYTES);
         size_t written = 0;
         const int32_t rc = nddev_auth_v1_verify(

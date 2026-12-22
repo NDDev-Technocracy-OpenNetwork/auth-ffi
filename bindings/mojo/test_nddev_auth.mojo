@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """
-Conformance smoke test for the Mojo 1.3 `AuthVerifier` binding.
+Test of the Mojo 1.3 `AuthVerifier` binding with the whole set of test tokens.
 
 Usage:
   mojo run -I bindings/mojo bindings/mojo/test_nddev_auth.mojo \
-      dist/lib/libnddev_auth_verify.so.1 \
-      vectors/v1/jwks_primary.json \
-      /tmp/live_vectors.json
+      dist/lib/libnddev_auth_verify.so.1 <live directory>
 """
 
 from std.sys import argv
@@ -24,81 +22,75 @@ def read_text(path: String) raises -> String:
         return f.read()
 
 
-def extract_token(json_text: String, vector_name: String) raises -> String:
-    var after_name = json_text.split('"name": "' + vector_name + '"')
-    if len(after_name) < 2:
-        raise Error("vector not found: " + vector_name)
-    var after_key = after_name[1].split('"token": "')
-    if len(after_key) < 2:
-        raise Error("token field missing for: " + vector_name)
-    return String(after_key[1].split('"')[0])
+def unhex(text: String) raises -> String:
+    var digits = text.as_bytes()
+    var out = List[UInt8](capacity=len(digits) // 2)
+    for i in range(0, len(digits), 2):
+        out.append(digit(digits[i]) * 16 + digit(digits[i + 1]))
+    return String(from_utf8=out)
+
+
+def digit(c: UInt8) -> UInt8:
+    return c - 48 if c < 58 else c - 87
 
 
 def main() raises:
     var args = argv()
-    if len(args) < 4:
-        raise Error(
-            "usage: test_nddev_auth.mojo <lib_path> <jwks_primary.json> <live_vectors.json>"
-        )
-
+    if len(args) != 3:
+        raise Error("usage: test_nddev_auth.mojo <library> <live directory>")
     var lib_path = String(args[1])
-    var jwks_json = read_text(String(args[2]))
-    var vectors_json = read_text(String(args[3]))
+    var policies = read_text(String(args[2]) + "/policies.tsv")
+    var tokens = read_text(String(args[2]) + "/tokens.tsv").split("\n")
 
-    var policy_json = (
-        '{"issuer":"https://issuer.example.test",'
-        '"audience":"https://api.example.test",'
-        '"clock_skew_secs":30,'
-        '"max_token_lifetime_secs":3600,'
-        '"static_jwks":'
-        + jwks_json
-        + "}"
-    )
+    # Every good policy opens and gives the expected answer for each of its tokens.
+    var count = 0
+    var refused = 0
+    for policy_line in policies.split("\n"):
+        var policy = policy_line.split("\t")
+        if len(policy) != 3:
+            continue
+        var policy_name = String(policy[0])
+        if policy[1] != "opens":
+            var opened = True
+            try:
+                var bad = AuthVerifier(lib_path, String(policy[2]))
+                _ = bad.close()
+            except:
+                opened = False
+            if opened:
+                raise Error("bad policy was opened: " + policy_name)
+            refused += 1
+            continue
 
-    var verifier = AuthVerifier(lib_path, policy_json)
-    if verifier.abi_version() != NDDEV_AUTH_V1_ABI_VERSION:
-        raise Error("ABI version mismatch")
-    if verifier.refresh() != NDDEV_AUTH_STATUS_OK:
-        raise Error("refresh failed")
+        var verifier = AuthVerifier(lib_path, String(policy[2]))
+        if verifier.abi_version() != NDDEV_AUTH_V1_ABI_VERSION:
+            raise Error("ABI version mismatch")
+        if verifier.refresh() != NDDEV_AUTH_STATUS_OK:
+            raise Error("refresh failed")
+        for token_line in tokens:
+            var token = token_line.split("\t")
+            if len(token) != 5 or token[1] != policy_name:
+                continue
+            var name = String(token[0])
+            var outcome = String(token[2])
+            var result = verifier.verify(unhex(String(token[3])))
+            if outcome == "accepted":
+                if result.status != NDDEV_AUTH_STATUS_OK:
+                    raise Error("not accepted: " + name + ", " + result.reason)
+                if result.claims_utf8 != token[4]:
+                    raise Error("wrong answer: " + name)
+            elif (
+                result.status != NDDEV_AUTH_STATUS_INVALID_TOKEN
+                or result.reason != outcome
+            ):
+                raise Error("wrong refusal: " + name + ", " + result.reason)
+            count += 1
 
-    # Positive vector with UTF-8 subject (verifies byte-length handling)
-    var tok_full = extract_token(vectors_json, "valid_primary_full_claims")
-    var res_ok = verifier.verify(tok_full)
-    if res_ok.status != NDDEV_AUTH_STATUS_OK:
-        raise Error("expected OK for valid_primary_full_claims, got " + String(res_ok.status))
-    if '"schema_version":1' not in res_ok.claims_utf8:
-        raise Error("missing schema_version in verified claims")
-    if '"tenant":"tenant-alpha"' not in res_ok.claims_utf8:
-        raise Error("missing tenant in verified claims")
-    if '"sub":"user-üñîçødé"' not in res_ok.claims_utf8:
-        raise Error("missing UTF-8 subject in verified claims")
+        if verifier.close() != NDDEV_AUTH_STATUS_OK:
+            raise Error("close failed")
+        if verifier.close() != NDDEV_AUTH_STATUS_INVALID_HANDLE:
+            raise Error("repeated close must return INVALID_HANDLE")
 
-    # Negative vectors
-    var negatives: List[String] = [
-        "invalid_expired",
-        "invalid_future_nbf",
-        "invalid_wrong_issuer",
-        "invalid_wrong_typ_jwt",
-        "invalid_duplicate_header_json_key",
-        "invalid_jwk_header_injection",
-        "invalid_unknown_kid",
-        "invalid_id_token_substitution_nonce",
-    ]
-    for i in range(len(negatives)):
-        var bad_tok = extract_token(vectors_json, negatives[i])
-        var res_bad = verifier.verify(bad_tok)
-        if res_bad.status != NDDEV_AUTH_STATUS_INVALID_TOKEN:
-            raise Error(
-                "expected INVALID_TOKEN for "
-                + negatives[i]
-                + ", got "
-                + String(res_bad.status)
-            )
-
-    # Explicit shutdown & repeated close check
-    if verifier.close() != NDDEV_AUTH_STATUS_OK:
-        raise Error("close failed")
-    if verifier.close() != NDDEV_AUTH_STATUS_INVALID_HANDLE:
-        raise Error("repeated close must return INVALID_HANDLE")
-
-    print("Mojo binding test passed (OwnedDLHandle + UTF-8 claims + positive/negative vectors + close)")
+    if count < 300 or refused < 60:
+        raise Error("the set is not complete")
+    print("Mojo binding test passed:", count, "tokens,", refused, "bad policies")

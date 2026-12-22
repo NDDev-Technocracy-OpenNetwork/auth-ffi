@@ -22,6 +22,8 @@ fn main() {
                 "_nddev_auth_v1_open",
                 "_nddev_auth_v1_refresh",
                 "_nddev_auth_v1_verify",
+                "_nddev_auth_v1_verify_with_reason",
+                "_nddev_auth_v1_reason_name",
                 "_nddev_auth_v1_close",
             ] {
                 println!("cargo:rustc-cdylib-link-arg=-Wl,-exported_symbol,{sym}");

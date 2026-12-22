@@ -100,16 +100,21 @@ jobs:
           cmd /c "call `"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I `"$pkgDir\include`" bindings\c23\test_nddev_auth.c /Fe:test_c23.exe /link `"$pkgDir\lib\nddev_auth_verify.dll.lib`""
           if ($LASTEXITCODE -ne 0) { throw "C23 MSVC build failed" }
 
+          cmd /c "call `"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I `"$pkgDir\include`" bindings\c23\test_old_header.c /Fe:test_old_header.exe /link `"$pkgDir\lib\nddev_auth_verify.dll.lib`""
+          if ($LASTEXITCODE -ne 0) { throw "old header MSVC build failed" }
+
           cmd /c "call `"$vcvars`" && cl /nologo /EHsc /W4 /WX /std:c++latest /I bindings\cpp23\include /I `"$pkgDir\include`" bindings\cpp23\test_nddev_auth.cpp /Fe:test_cpp23.exe /link `"$pkgDir\lib\nddev_auth_verify.dll.lib`""
           if ($LASTEXITCODE -ne 0) { throw "C++23 MSVC build failed" }
 
-          cargo run --locked -p nddev-auth-verifier-core --example generate_vectors -- --live live_vectors.json
+          cargo run --locked -p auth-vectors -- --live live
           if ($LASTEXITCODE -ne 0) { throw "vector generation failed" }
 
           $env:PATH = "$(Resolve-Path "$pkgDir\lib");$env:PATH"
-          .\test_c23.exe vectors\v1\jwks_primary.json vectors\v1\jwks_rotated.json live_vectors.json (Resolve-Path "$pkgDir\lib\nddev_auth_verify.dll")
+          .\test_c23.exe live (Resolve-Path "$pkgDir\lib\nddev_auth_verify.dll")
           if ($LASTEXITCODE -ne 0) { throw "C23 smoke test failed" }
-          .\test_cpp23.exe vectors\v1\jwks_primary.json vectors\v1\jwks_rotated.json live_vectors.json
+          .\test_old_header.exe live
+          if ($LASTEXITCODE -ne 0) { throw "old header test failed" }
+          .\test_cpp23.exe live
           if ($LASTEXITCODE -ne 0) { throw "C++23 smoke test failed" }
 
           Compress-Archive -Path $pkgDir -DestinationPath "release-assets/${pkgDir}.zip"

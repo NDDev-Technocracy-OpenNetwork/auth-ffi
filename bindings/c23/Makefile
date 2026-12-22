@@ -15,15 +15,20 @@ endif
 
 .PHONY: all test clean
 
-all: test_nddev_auth
+all: test_nddev_auth test_old_header
 
-test_nddev_auth: test_nddev_auth.c $(DIST_DIR)/include/nddev_auth.h
+test_nddev_auth: test_nddev_auth.c test_files.h $(DIST_DIR)/include/nddev_auth.h
 	$(CC) $(CFLAGS) test_nddev_auth.c -o $@ $(LDFLAGS)
 
-test: test_nddev_auth
-	cargo run --manifest-path $(ROOT)/Cargo.toml -p nddev-auth-verifier-core --example generate_vectors -- --live live_vectors.json
-	./test_nddev_auth $(ROOT)/vectors/v1/jwks_primary.json $(ROOT)/vectors/v1/jwks_rotated.json live_vectors.json $(LIB_FILE)
-	rm -f live_vectors.json
+# Compiled with the header of release 0.1, linked with the current library.
+test_old_header: test_old_header.c test_files.h compat/nddev_auth_0_1.h
+	$(CC) $(CFLAGS) test_old_header.c -o $@ $(LDFLAGS)
+
+test: all
+	cargo run --manifest-path $(ROOT)/Cargo.toml --locked -p auth-vectors -- --live live
+	./test_nddev_auth live $(LIB_FILE)
+	./test_old_header live
+	rm -rf live
 
 clean:
-	rm -f test_nddev_auth live_vectors.json
+	rm -rf test_nddev_auth test_old_header live

@@ -1,9 +1,10 @@
 /target
 /bindings/c23/test_nddev_auth
-/bindings/c23/live_vectors.json
+/bindings/c23/test_old_header
+/bindings/c23/live
 /bindings/cpp23/test_nddev_auth
-/bindings/cpp23/live_vectors.json
-/bindings/mojo/live_vectors.json
+/bindings/cpp23/live
+/bindings/mojo/live
 /bindings/r/src/*.o
 /bindings/r/src/*.so
 /bindings/r/src/*.dll

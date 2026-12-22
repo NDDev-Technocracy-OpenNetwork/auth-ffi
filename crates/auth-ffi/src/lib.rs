@@ -1,31 +1,38 @@
-//! Thin C-ABI adapter for the `NDDev` v1 Ed25519 (`EdDSA`) `at+jwt` verifier.
+//! C ABI of the access token verifier.
 //!
-//! All cryptographic verification and policy/JWKS validation lives in the
-//! `#![forbid(unsafe_code)]` `nddev-auth-verifier-core` crate. Unsafe code in this
-//! crate is strictly confined to validating and copying caller-owned FFI byte slices
-//! at the `extern "C"` boundary.
+//! All checks of tokens and keys are in the `nddev-auth-verifier-core` crate, which has no
+//! unsafe code. Unsafe code here only reads and writes the buffers of the caller.
 
+mod policy;
+mod reasons;
 mod registry;
 mod runtime;
 mod verifier;
 
+use std::collections::BTreeMap;
+use std::ffi::{CStr, CString, c_char};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
+use std::sync::LazyLock;
 
-use nddev_auth_verifier_core::policy::HARD_MAX_TOKEN_BYTES;
-use nddev_auth_verifier_core::policy::MAX_POLICY_BYTES;
-use nddev_auth_verifier_core::{MAX_VERIFIED_OUTPUT_BYTES, Policy};
+use nddev_auth_verifier_core::{MAX_TOKEN_BYTES, Reason};
 
+pub use crate::reasons::*;
+use crate::policy::{MAX_POLICY_BYTES, Policy};
 use crate::registry::{get_handle, insert_handle, remove_handle};
 use crate::verifier::VerifierEntry;
 
-/// ABI version constant (`0x00010000` = v1.0).
-pub const NDDEV_AUTH_V1_ABI_VERSION: u32 = 0x0001_0000;
+/// ABI version: major in the upper 16 bits, minor in the lower 16 bits.
+///
+/// 1.1 added `nddev_auth_v1_verify_with_reason` and `nddev_auth_v1_reason_name`, and it changed
+/// the policy and the answer (`schema_version` 2).
+pub const NDDEV_AUTH_V1_ABI_VERSION: u32 = 0x0001_0001;
 
-/// Published maximum UTF-8 JSON output byte length for `nddev_auth_v1_verify`.
+/// Maximum length of an answer in bytes. A buffer of this size is always large enough.
 pub const NDDEV_AUTH_V1_MAX_OUTPUT_BYTES: usize = 16_384;
 
-const _: () = assert!(NDDEV_AUTH_V1_MAX_OUTPUT_BYTES == MAX_VERIFIED_OUTPUT_BYTES);
+// An answer has the fields of the token and a few short names, never twice as much.
+const _: () = assert!(NDDEV_AUTH_V1_MAX_OUTPUT_BYTES >= 2 * MAX_TOKEN_BYTES);
 
 /// Operation succeeded.
 pub const NDDEV_AUTH_STATUS_OK: i32 = 0;
@@ -35,7 +42,7 @@ pub const NDDEV_AUTH_STATUS_INVALID_ARGUMENT: i32 = 1;
 pub const NDDEV_AUTH_STATUS_INVALID_HANDLE: i32 = 2;
 /// JWKS cache is cold or past its hard expiry cutoff.
 pub const NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE: i32 = 3;
-/// Token failed structural, cryptographic, header, or claim validation.
+/// The token is not valid. This is all that its sender may learn.
 pub const NDDEV_AUTH_STATUS_INVALID_TOKEN: i32 = 4;
 /// Caller output buffer was too small (exact required byte count stored in `*written`).
 pub const NDDEV_AUTH_STATUS_BUFFER_TOO_SMALL: i32 = 5;
@@ -44,13 +51,18 @@ pub const NDDEV_AUTH_STATUS_BUSY: i32 = 6;
 /// Internal error, panic across FFI boundary, or forked-process runtime misuse.
 pub const NDDEV_AUTH_STATUS_INTERNAL: i32 = 7;
 
-/// Returns the ABI version (`0x00010000`).
+/// Returns the ABI version of the library. Compare it with `NDDEV_AUTH_V1_ABI_VERSION`: the
+/// major version must be equal, the minor version of the library must not be lower.
 #[unsafe(no_mangle)]
 pub extern "C" fn nddev_auth_v1_abi_version() -> u32 {
     NDDEV_AUTH_V1_ABI_VERSION
 }
 
 /// Opens a new verifier handle from a UTF-8 JSON policy buffer.
+///
+/// A policy with an unknown, repeated or `null` setting is refused with
+/// `NDDEV_AUTH_STATUS_INVALID_ARGUMENT`. This includes `required_tenant` and the other settings
+/// that only release 0.1 knew.
 ///
 /// Copies and validates `policy[0..policy_len]` during the call; the buffer is
 /// never retained after return. On error, writes `0` to `*out_handle` when valid.
@@ -83,7 +95,7 @@ pub unsafe extern "C" fn nddev_auth_v1_open(
 
         // SAFETY: `policy` is non-null and `policy_len` is bounded below `isize::MAX`.
         let policy_bytes = unsafe { std::slice::from_raw_parts(policy, policy_len) };
-        let Ok(parsed) = Policy::from_json_bytes(policy_bytes) else {
+        let Some(parsed) = Policy::from_json(policy_bytes) else {
             return NDDEV_AUTH_STATUS_INVALID_ARGUMENT;
         };
 
@@ -121,14 +133,16 @@ pub extern "C" fn nddev_auth_v1_refresh(handle: u64) -> i32 {
     .unwrap_or(NDDEV_AUTH_STATUS_INTERNAL)
 }
 
-/// Verifies a compact `at+jwt` Ed25519 token locally against the handle's atomic JWKS snapshot.
+/// Checks an access token with the keys that are already loaded.
 ///
-/// - Never performs network I/O or blocks on locks.
-/// - Writes bounded UTF-8 JSON (excluding NUL) into `out` and sets `*written`.
-/// - Calling with `out == NULL && capacity == 0` performs a size query: on a valid
-///   token, sets `*written` to the exact required byte length and returns
-///   `NDDEV_AUTH_STATUS_BUFFER_TOO_SMALL`.
-/// - On all other errors, sets `*written = 0` and writes zero bytes to `out`.
+/// - Never uses the network and never waits for it.
+/// - Writes the answer as UTF-8 JSON without a NUL into `out` and its length into `*written`.
+/// - With `out == NULL && capacity == 0` it only reports the length: for a valid token it sets
+///   `*written` and returns `NDDEV_AUTH_STATUS_BUFFER_TOO_SMALL`.
+/// - On all other errors it sets `*written = 0` and does not touch `out`.
+///
+/// The answer says who is calling. It does not say what the caller may do, and the token may
+/// have been revoked.
 ///
 /// # Safety
 /// - `written` must be a valid, aligned, writable pointer to a `size_t`.
@@ -143,58 +157,124 @@ pub unsafe extern "C" fn nddev_auth_v1_verify(
     capacity: usize,
     written: *mut usize,
 ) -> i32 {
+    // SAFETY: the caller keeps the same promises.
+    unsafe { verify(handle, jwt, jwt_len, out, capacity, written).0 }
+}
+
+/// Does the same as `nddev_auth_v1_verify` and also reports why a token was refused.
+///
+/// The reason is for your log. **Never show it to the sender of the token**: it helps someone
+/// who is trying to build one. The sender only learns that the token is not valid.
+///
+/// `*reason` is one of the `NDDEV_AUTH_REASON_*` numbers when the function returns
+/// `NDDEV_AUTH_STATUS_INVALID_TOKEN`, and 0 in all other cases. New reasons may be added.
+///
+/// # Safety
+/// - The same as for `nddev_auth_v1_verify`.
+/// - `reason` must be a valid, aligned, writable pointer to an `int32_t`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nddev_auth_v1_verify_with_reason(
+    handle: u64,
+    jwt: *const u8,
+    jwt_len: usize,
+    out: *mut u8,
+    capacity: usize,
+    written: *mut usize,
+    reason: *mut i32,
+) -> i32 {
+    if reason.is_null() || !reason.is_aligned() {
+        if !written.is_null() && written.is_aligned() {
+            // SAFETY: `written` is non-null, properly aligned, and caller-owned per C contract.
+            unsafe { *written = 0 };
+        }
+        return NDDEV_AUTH_STATUS_INVALID_ARGUMENT;
+    }
+    // SAFETY: the caller keeps the same promises, and `reason` was checked above.
+    unsafe {
+        let (status, why) = verify(handle, jwt, jwt_len, out, capacity, written);
+        *reason = why.map_or(0, |why| why as i32);
+        status
+    }
+}
+
+/// Returns the name of a reason, such as `expired`, for your log.
+///
+/// The text is NUL-terminated ASCII, belongs to the library and must not be freed. It stays
+/// valid as long as the library is loaded. For 0 it is `none`, for an unknown number `unknown`.
+#[unsafe(no_mangle)]
+pub extern "C" fn nddev_auth_v1_reason_name(reason: i32) -> *const c_char {
+    static NAMES: LazyLock<BTreeMap<i32, CString>> = LazyLock::new(|| {
+        let name = |reason: &Reason| CString::new(reason.as_str()).unwrap_or_default();
+        Reason::ALL.iter().map(|reason| (*reason as i32, name(reason))).collect()
+    });
+    const NONE: &CStr = c"none";
+    const UNKNOWN: &CStr = c"unknown";
+    catch_unwind(|| match reason {
+        0 => NONE.as_ptr(),
+        _ => NAMES.get(&reason).map_or(UNKNOWN.as_ptr(), |name| name.as_ptr()),
+    })
+    .unwrap_or(UNKNOWN.as_ptr())
+}
+
+/// # Safety
+/// The same as for `nddev_auth_v1_verify`.
+unsafe fn verify(
+    handle: u64,
+    jwt: *const u8,
+    jwt_len: usize,
+    out: *mut u8,
+    capacity: usize,
+    written: *mut usize,
+) -> (i32, Option<Reason>) {
+    const INVALID_ARGUMENT: (i32, Option<Reason>) = (NDDEV_AUTH_STATUS_INVALID_ARGUMENT, None);
     catch_unwind(AssertUnwindSafe(|| {
         if written.is_null() || !written.is_aligned() {
-            return NDDEV_AUTH_STATUS_INVALID_ARGUMENT;
+            return INVALID_ARGUMENT;
         }
         // SAFETY: `written` is non-null, properly aligned, and caller-owned per C contract.
         unsafe {
             *written = 0;
         }
 
-        if jwt.is_null()
-            || jwt_len == 0
-            || jwt_len > HARD_MAX_TOKEN_BYTES
+        // An empty or a very long token is the fault of its sender, not of the caller. The
+        // verifier refuses it. Here only impossible arguments are refused.
+        if (jwt.is_null() && jwt_len != 0)
+            || (out.is_null() && capacity != 0)
             || jwt_len >= isize::MAX as usize
             || capacity >= isize::MAX as usize
+            || ranges_overlap(jwt as usize, jwt_len, out as usize, capacity)
         {
-            return NDDEV_AUTH_STATUS_INVALID_ARGUMENT;
-        }
-        if out.is_null() && capacity != 0 {
-            return NDDEV_AUTH_STATUS_INVALID_ARGUMENT;
-        }
-        if !out.is_null() && capacity > 0 && ranges_overlap(jwt as usize, jwt_len, out as usize, capacity) {
-            return NDDEV_AUTH_STATUS_INVALID_ARGUMENT;
+            return INVALID_ARGUMENT;
         }
 
         let entry = match get_handle(handle) {
-            Ok(e) => e,
-            Err(code) => return code,
+            Ok(entry) => entry,
+            Err(status) => return (status, None),
         };
 
-        // SAFETY: `jwt` is non-null, bounded <= HARD_MAX_TOKEN_BYTES < isize::MAX, and read-only.
-        let jwt_slice = unsafe { std::slice::from_raw_parts(jwt, jwt_len) };
-        let json_bytes = match entry.verify(jwt_slice) {
-            Ok(bytes) => bytes,
-            Err(code) => return code,
+        let token = if jwt_len == 0 {
+            &[]
+        } else {
+            // SAFETY: `jwt` is non-null, `jwt_len < isize::MAX`, and the bytes are only read.
+            unsafe { std::slice::from_raw_parts(jwt, jwt_len) }
+        };
+        let answer = match entry.verify(token) {
+            Ok(answer) => answer,
+            Err(failure) => return failure,
         };
 
-        if json_bytes.len() > capacity || out.is_null() {
-            // SAFETY: `written` was validated above.
-            unsafe {
-                *written = json_bytes.len();
-            }
-            return NDDEV_AUTH_STATUS_BUFFER_TOO_SMALL;
-        }
-
-        // SAFETY: `out` is non-null, non-overlapping with `jwt`, and `capacity >= json_bytes.len()`.
+        // SAFETY: `written` was validated above. `out` is non-null, does not overlap `jwt`, and
+        // has room for the whole answer.
         unsafe {
-            ptr::copy_nonoverlapping(json_bytes.as_ptr(), out, json_bytes.len());
-            *written = json_bytes.len();
+            *written = answer.len();
+            if out.is_null() || answer.len() > capacity {
+                return (NDDEV_AUTH_STATUS_BUFFER_TOO_SMALL, None);
+            }
+            ptr::copy_nonoverlapping(answer.as_ptr(), out, answer.len());
         }
-        NDDEV_AUTH_STATUS_OK
+        (NDDEV_AUTH_STATUS_OK, None)
     }))
-    .unwrap_or(NDDEV_AUTH_STATUS_INTERNAL)
+    .unwrap_or((NDDEV_AUTH_STATUS_INTERNAL, None))
 }
 
 /// Closes a verifier handle, barring new calls, cancelling background refresh,
@@ -216,7 +296,7 @@ pub extern "C" fn nddev_auth_v1_close(handle: u64) -> i32 {
 fn ranges_overlap(a_start: usize, a_len: usize, b_start: usize, b_len: usize) -> bool {
     let a_end = a_start.saturating_add(a_len);
     let b_end = b_start.saturating_add(b_len);
-    a_start < b_end && b_start < a_end
+    a_len > 0 && b_len > 0 && a_start < b_end && b_start < a_end
 }
 
 #[cfg(test)]
@@ -231,9 +311,9 @@ mod tests {
         let sk = SigningKey::from_bytes(&[0x55u8; 32]);
         let x = URL_SAFE_NO_PAD.encode(sk.verifying_key().as_bytes());
         let static_policy = format!(
-            r#"{{"issuer":"https://issuer.example.test","audience":"https://api.example.test","static_jwks":{{"keys":[{{"kty":"OKP","crv":"Ed25519","kid":"k1","x":"{x}"}}]}}}}"#
+            r#"{{"issuer":"https://issuer.example.test","audience":"https://api.example.test","allowed_principal_kinds":["interactive"],"static_jwks":{{"keys":[{{"kty":"OKP","crv":"Ed25519","kid":"k1","x":"{x}"}}]}}}}"#
         );
-        let uri_policy = br#"{"issuer":"https://issuer.example.test","audience":"https://api.example.test","jwks_uri":"https://127.0.0.1:1/jwks.json"}"#;
+        let uri_policy = br#"{"issuer":"https://issuer.example.test","audience":"https://api.example.test","allowed_principal_kinds":["interactive"],"jwks_uri":"https://127.0.0.1:1/jwks.json"}"#;
 
         let mut handles = Vec::with_capacity(4096);
         for _ in 0..4096 {

@@ -8,10 +8,10 @@ zero character-count length assumptions, and explicit `OwnedDLHandle` lifetime
 ownership through shutdown.
 """
 
-from std.ffi import OwnedDLHandle, c_size_t, external_call
+from std.ffi import OwnedDLHandle, c_char, c_size_t, external_call
 from std.memory import Pointer
 
-comptime NDDEV_AUTH_V1_ABI_VERSION: UInt32 = 0x0001_0000
+comptime NDDEV_AUTH_V1_ABI_VERSION: UInt32 = 0x0001_0001
 comptime NDDEV_AUTH_V1_MAX_OUTPUT_BYTES: Int = 16384
 
 comptime NDDEV_AUTH_STATUS_OK: Int32 = 0
@@ -77,12 +77,21 @@ def close_linked(handle: UInt64) -> Int32:
 # --- Dynamic `OwnedDLHandle` wrapper (keeps library loaded until verifier closes) ---
 
 struct VerifyResult(Movable):
+    """The answer as JSON, or the reason for a refusal.
+
+    `reason` is for your log. Never show it to the sender of the token.
+    """
+
     var status: Int32
     var claims_utf8: String
+    var reason: String
 
-    def __init__(out self, status: Int32, var claims_utf8: String):
+    def __init__(
+        out self, status: Int32, var claims_utf8: String, var reason: String
+    ):
         self.status = status
         self.claims_utf8 = claims_utf8^
+        self.reason = reason^
 
 
 struct AuthVerifier(Movable):
@@ -124,12 +133,15 @@ struct AuthVerifier(Movable):
 
     def verify(self, jwt: String) raises -> VerifyResult:
         if self._handle == 0:
-            return VerifyResult(NDDEV_AUTH_STATUS_INVALID_HANDLE, String(""))
+            return VerifyResult(NDDEV_AUTH_STATUS_INVALID_HANDLE, String(""), String(""))
 
         var jwt_bytes = _string_to_utf8_bytes(jwt)
         var out_buf = List[UInt8](length=NDDEV_AUTH_V1_MAX_OUTPUT_BYTES, fill=0)
         var written: c_size_t = 0
-        var verify_fn = self._lib.get_function[Int32]("nddev_auth_v1_verify")
+        var reason: Int32 = 0
+        var verify_fn = self._lib.get_function[Int32](
+            "nddev_auth_v1_verify_with_reason"
+        )
         var rc = verify_fn(
             self._handle,
             jwt_bytes.unsafe_ptr(),
@@ -137,14 +149,21 @@ struct AuthVerifier(Movable):
             out_buf.unsafe_ptr(),
             c_size_t(len(out_buf)),
             Pointer(to=written),
+            Pointer(to=reason),
         )
         _ = jwt_bytes
         if rc != NDDEV_AUTH_STATUS_OK:
-            return VerifyResult(rc, String(""))
+            if reason == 0:
+                return VerifyResult(rc, String(""), String(""))
+            var name_fn = self._lib.get_function[
+                Pointer[c_char, MutUntrackedOrigin]
+            ]("nddev_auth_v1_reason_name")
+            var name = String(unsafe_from_utf8_ptr=name_fn(reason))
+            return VerifyResult(rc, String(""), name^)
 
         var n = Int(written)
         out_buf.resize(n, 0)
-        return VerifyResult(rc, String(from_utf8=out_buf))
+        return VerifyResult(rc, String(from_utf8=out_buf), String(""))
 
     def close(mut self) raises -> Int32:
         if self._handle == 0:

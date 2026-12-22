@@ -4,7 +4,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
-#include <sstream>
+#include <map>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -15,116 +15,95 @@
 using nddev::auth::v1::Status;
 using nddev::auth::v1::Verifier;
 
-static std::string read_file(const std::string& path) {
-    std::ifstream ifs(path, std::ios::binary);
-    assert(ifs.is_open());
-    std::ostringstream oss;
-    oss << ifs.rdbuf();
-    return oss.str();
+[[noreturn]] static void fail(std::string_view what, std::string_view name) {
+    std::cerr << what << ": " << name << "\n";
+    std::exit(1);
 }
 
-static std::string extract_token(const std::string& json, std::string_view name) {
-    const std::string needle = "\"name\": \"" + std::string(name) + "\"";
-    const auto pos = json.find(needle);
-    assert(pos != std::string::npos);
-    const std::string key = "\"token\": \"";
-    const auto tok_pos = json.find(key, pos);
-    assert(tok_pos != std::string::npos);
-    const auto start = tok_pos + key.size();
-    const auto end = json.find('"', start);
-    assert(end != std::string::npos);
-    return json.substr(start, end - start);
+/// Lines with tabs, written by `auth-vectors --live`.
+static std::vector<std::vector<std::string>> read_lines(const std::string& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        fail("cannot open", path);
+    }
+    std::vector<std::vector<std::string>> lines;
+    for (std::string line; std::getline(file, line);) {
+        std::vector<std::string> fields;
+        size_t start = 0;
+        for (size_t end = 0; end != std::string::npos; start = end + 1) {
+            end = line.find('\t', start);
+            fields.push_back(line.substr(start, end - start));
+        }
+        lines.push_back(std::move(fields));
+    }
+    return lines;
 }
 
-static std::string make_policy(const std::string& jwks_json) {
-    return "{\"issuer\":\"https://issuer.example.test\","
-           "\"audience\":\"https://api.example.test\","
-           "\"clock_skew_secs\":30,"
-           "\"max_token_lifetime_secs\":3600,"
-           "\"max_token_bytes\":16384,"
-           "\"static_jwks\":" +
-           jwks_json + "}";
+static std::string unhex(std::string_view text) {
+    std::string bytes;
+    for (size_t i = 0; i + 1 < text.size(); i += 2) {
+        bytes.push_back(static_cast<char>(std::stoi(std::string(text.substr(i, 2)), nullptr, 16)));
+    }
+    return bytes;
 }
 
 int main(int argc, char** argv) {
-    if (argc < 4) {
-        std::cerr << "usage: " << argv[0]
-                  << " <jwks_primary.json> <jwks_rotated.json> <live_vectors.json>\n";
+    if (argc != 2) {
+        std::cerr << "usage: " << argv[0] << " <live directory>\n";
         return 2;
     }
+    const std::string directory = argv[1];
+    if (nddev::auth::v1::abi_version() != NDDEV_AUTH_V1_ABI_VERSION) {
+        fail("wrong ABI version", directory);
+    }
 
-    assert(nddev::auth::v1::abi_version() == 0x00010000u);
-
-    const std::string primary_jwks = read_file(argv[1]);
-    const std::string rotated_jwks = read_file(argv[2]);
-    const std::string vectors_json = read_file(argv[3]);
-
-    // 1. Open and test move-only RAII semantics
-    auto v1_res = Verifier::open(make_policy(primary_jwks));
-    assert(v1_res.has_value());
-    Verifier v1 = std::move(*v1_res);
-    assert(v1.is_open());
-
-    Verifier v_moved = std::move(v1);
-    assert(!v1.is_open());
-    assert(v1.raw_handle() == 0);
-    assert(v_moved.is_open());
-    assert(v_moved.refresh().has_value());
-
-    // Moved-from verifier rejects verify cleanly
-    const std::string tok_min = extract_token(vectors_json, "valid_primary_minimal");
-    auto stale_res = v1.verify(tok_min);
-    assert(!stale_res.has_value());
-    assert(stale_res.error() == Status::InvalidHandle);
-
-    // 2. Positive vectors including Unicode claims and rotated k2
-    auto ok_min = v_moved.verify(tok_min);
-    assert(ok_min.has_value());
-    assert(ok_min->find("\"schema_version\":1") != std::string::npos);
-    assert(ok_min->find("\"sub\":\"user-123\"") != std::string::npos);
-
-    const std::string tok_full = extract_token(vectors_json, "valid_primary_full_claims");
-    auto ok_full = v_moved.verify(tok_full);
-    assert(ok_full.has_value());
-    assert(ok_full->find("\"tenant\":\"tenant-alpha\"") != std::string::npos);
-    assert(ok_full->find("user-\xc3\xbc\xc3\xb1\xc3\xae\xc3\xa7\xc3\xb8\x64\xc3\xa9") != std::string::npos);
-
-    auto v_rot_res = Verifier::open(make_policy(rotated_jwks));
-    assert(v_rot_res.has_value());
-    Verifier v_rot = std::move(*v_rot_res);
-    const std::string tok_k2 = extract_token(vectors_json, "valid_rotated_k2");
-    assert(v_moved.verify(tok_k2).error() == Status::InvalidToken);
-    assert(v_rot.verify(tok_k2).has_value());
-
-    // 3. Negative vectors
-    const std::vector<std::string_view> negatives = {
-        "invalid_expired",
-        "invalid_future_nbf",
-        "invalid_wrong_issuer",
-        "invalid_wrong_audience",
-        "invalid_wrong_typ_jwt",
-        "invalid_wrong_alg_none",
-        "invalid_duplicate_header_json_key",
-        "invalid_duplicate_payload_json_key",
-        "invalid_jwk_header_injection",
-        "invalid_unknown_kid",
-        "invalid_tampered_signature",
-        "invalid_malformed_base64url_padding",
-        "invalid_oversized_token",
-        "invalid_id_token_substitution_nonce",
-    };
-
-    for (auto name : negatives) {
-        const std::string tok = extract_token(vectors_json, name);
-        auto res = v_moved.verify(tok);
-        if (res.has_value() || res.error() != Status::InvalidToken) {
-            const int32_t st = res.has_value()
-                                   ? static_cast<int32_t>(Status::Ok)
-                                   : static_cast<int32_t>(res.error());
-            std::cerr << "negative vector failed: name=" << name << " status=" << st << "\n";
-            std::abort();
+    // 1. Policies: every good one opens, every bad one is refused.
+    std::map<std::string, Verifier> verifiers;
+    for (const auto& line : read_lines(directory + "/policies.tsv")) {
+        auto opened = Verifier::open(line.at(2));
+        if (opened.has_value() != (line.at(1) == "opens")) {
+            fail("wrong answer for policy", line.at(0));
+        }
+        if (opened) {
+            verifiers.emplace(line.at(0), std::move(*opened));
+        } else if (opened.error() != Status::InvalidArgument) {
+            fail("wrong status for policy", line.at(0));
         }
     }
+
+    // 2. Tokens: status, reason and every byte of the answer.
+    size_t tokens = 0;
+    std::string person;
+    for (const auto& line : read_lines(directory + "/tokens.tsv")) {
+        const Verifier& verifier = verifiers.at(line.at(1));
+        const std::string token = unhex(line.at(3));
+        const auto answer = verifier.verify_with_reason(token);
+        const auto plain = verifier.verify(token);
+        if (line.at(2) == "accepted") {
+            if (!answer || *answer != line.at(4) || !plain || *plain != line.at(4)) {
+                fail("wrong answer", line.at(0));
+            }
+        } else if (answer || answer.error().status != Status::InvalidToken ||
+                   answer.error().reason_name() != line.at(2) || plain ||
+                   plain.error() != Status::InvalidToken) {
+            fail("wrong refusal", line.at(0));
+        }
+        if (line.at(0) == "person") {
+            person = token;
+        }
+        ++tokens;
+    }
+    if (tokens < 300 || person.empty()) {
+        fail("the set is not complete", directory);
+    }
+
+    // 3. A verifier can be moved, and the old object is empty.
+    Verifier first = std::move(verifiers.at("default"));
+    verifiers.erase("default");
+    Verifier v_moved = std::move(first);
+    assert(!first.is_open() && first.raw_handle() == 0 && v_moved.is_open());
+    assert(v_moved.refresh().has_value());
+    assert(first.verify(person).error() == Status::InvalidHandle);
 
     // 4. Concurrent multi-threaded verify + explicit close synchronization check
     // (Raw handle copy exercised across threads while explicit close fires safely.)
@@ -134,14 +113,14 @@ int main(int argc, char** argv) {
         std::vector<std::thread> workers;
         workers.reserve(6);
         for (int i = 0; i < 6; ++i) {
-            workers.emplace_back([raw, &tok_min, &verified_ok]() {
+            workers.emplace_back([raw, &person, &verified_ok]() {
                 std::vector<uint8_t> buf(NDDEV_AUTH_V1_MAX_OUTPUT_BYTES);
                 for (int j = 0; j < 300; ++j) {
                     size_t written = 0;
                     const int32_t rc = nddev_auth_v1_verify(
                         raw,
-                        reinterpret_cast<const uint8_t*>(tok_min.data()),
-                        tok_min.size(),
+                        reinterpret_cast<const uint8_t*>(person.data()),
+                        person.size(),
                         buf.data(),
                         buf.size(),
                         &written);
@@ -166,7 +145,6 @@ int main(int argc, char** argv) {
         assert(v_moved.close() == Status::Ok);
     }
 
-    // Explicit RAII destructor closes v_rot cleanly on scope exit.
-    std::cout << "C++23 binding test passed (RAII move-only + positive/negative vectors + concurrent verify/close)\n";
+    std::cout << "C++23 binding test passed: " << tokens << " tokens, moving, threads\n";
     return 0;
 }

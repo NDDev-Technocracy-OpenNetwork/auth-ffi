@@ -5,17 +5,32 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use arc_swap::ArcSwap;
-use nddev_auth_verifier_core::{Jwks, Policy, VerifyError, verify_jwt};
+use nddev_auth_verifier_core::{AccessToken, KeySet, Reason, verify_access_token};
+use serde::Serialize;
 
+use crate::policy::Policy;
 use crate::runtime::{NetTaskControl, build_https_client};
 use crate::{
     NDDEV_AUTH_STATUS_INTERNAL, NDDEV_AUTH_STATUS_INVALID_HANDLE, NDDEV_AUTH_STATUS_INVALID_TOKEN,
     NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE, NDDEV_AUTH_STATUS_OK,
 };
 
+/// Version of the answer of `nddev_auth_v1_verify`.
+const ANSWER_SCHEMA_VERSION: u32 = 2;
+
+/// Why there is no answer: a status, and the reason if the token was refused.
+pub(crate) type Failure = (i32, Option<Reason>);
+
+#[derive(Serialize)]
+struct Answer {
+    schema_version: u32,
+    #[serde(flatten)]
+    caller: AccessToken,
+}
+
 /// Immutable validated JWKS snapshot with monotonic refresh and hard-expiry deadlines.
 pub(crate) struct KeysetSnapshot {
-    pub(crate) jwks: Jwks,
+    pub(crate) jwks: KeySet,
     pub(crate) etag: Option<String>,
     pub(crate) soft_refresh_at: Option<Instant>,
     pub(crate) hard_expire_at: Option<Instant>,
@@ -103,9 +118,9 @@ impl VerifierEntry {
     }
 
     /// Performs 100% local, lock-free JWT verification against the atomic JWKS snapshot.
-    pub(crate) fn verify(&self, jwt: &[u8]) -> Result<Vec<u8>, i32> {
+    pub(crate) fn verify(&self, jwt: &[u8]) -> Result<Vec<u8>, Failure> {
         if self.closed.load(Ordering::Acquire) {
-            return Err(NDDEV_AUTH_STATUS_INVALID_HANDLE);
+            return Err((NDDEV_AUTH_STATUS_INVALID_HANDLE, None));
         }
 
         let guard = self.state.load();
@@ -114,7 +129,7 @@ impl VerifierEntry {
                 if let Some(net) = &self.net_task {
                     net.trigger_refresh();
                 }
-                return Err(NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE);
+                return Err((NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE, None));
             }
             KeysetState::Ready(snap) => snap,
         };
@@ -124,7 +139,7 @@ impl VerifierEntry {
             if let Some(net) = &self.net_task {
                 net.trigger_refresh();
             }
-            return Err(NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE);
+            return Err((NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE, None));
         }
 
         if snap.soft_refresh_at.is_some_and(|soft| now_mono >= soft) {
@@ -133,21 +148,22 @@ impl VerifierEntry {
             }
         }
 
-        let now_unix = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|_| NDDEV_AUTH_STATUS_INTERNAL)?
-            .as_secs();
-        let now_unix_i64 = i64::try_from(now_unix).map_err(|_| NDDEV_AUTH_STATUS_INTERNAL)?;
+        let internal = (NDDEV_AUTH_STATUS_INTERNAL, None);
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| internal)?;
+        let now = i64::try_from(now.as_secs()).map_err(|_| internal)?;
 
-        match verify_jwt(jwt, &snap.jwks, &self.policy, now_unix_i64) {
-            Ok(claims) => claims
-                .to_json_bytes()
-                .map_err(|_| NDDEV_AUTH_STATUS_INTERNAL),
-            Err(VerifyError::UnknownKeyId) => {
-                self.maybe_trigger_unknown_kid_refresh(now_mono);
-                Err(NDDEV_AUTH_STATUS_INVALID_TOKEN)
+        match verify_access_token(jwt, &self.policy.access, |kid| snap.jwks.get(kid), now) {
+            Ok(caller) => serde_json::to_vec(&Answer {
+                schema_version: ANSWER_SCHEMA_VERSION,
+                caller,
+            })
+            .map_err(|_| internal),
+            Err(refused) => {
+                if refused.reason() == Reason::KeyUnknown {
+                    self.maybe_trigger_unknown_kid_refresh(now_mono);
+                }
+                Err((NDDEV_AUTH_STATUS_INVALID_TOKEN, Some(refused.reason())))
             }
-            Err(_) => Err(NDDEV_AUTH_STATUS_INVALID_TOKEN),
         }
     }
 

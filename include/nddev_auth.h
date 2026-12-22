@@ -21,10 +21,13 @@
 #endif
 
 
-// ABI version constant (`0x00010000` = v1.0).
-#define NDDEV_AUTH_V1_ABI_VERSION 65536
+// ABI version: major in the upper 16 bits, minor in the lower 16 bits.
+//
+// 1.1 added `nddev_auth_v1_verify_with_reason` and `nddev_auth_v1_reason_name`, and it changed
+// the policy and the answer (`schema_version` 2).
+#define NDDEV_AUTH_V1_ABI_VERSION 65537
 
-// Published maximum UTF-8 JSON output byte length for `nddev_auth_v1_verify`.
+// Maximum length of an answer in bytes. A buffer of this size is always large enough.
 #define NDDEV_AUTH_V1_MAX_OUTPUT_BYTES 16384
 
 // Operation succeeded.
@@ -39,7 +42,7 @@
 // JWKS cache is cold or past its hard expiry cutoff.
 #define NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE 3
 
-// Token failed structural, cryptographic, header, or claim validation.
+// The token is not valid. This is all that its sender may learn.
 #define NDDEV_AUTH_STATUS_INVALID_TOKEN 4
 
 // Caller output buffer was too small (exact required byte count stored in `*written`).
@@ -51,14 +54,196 @@
 // Internal error, panic across FFI boundary, or forked-process runtime misuse.
 #define NDDEV_AUTH_STATUS_INTERNAL 7
 
+// `token_size`
+#define NDDEV_AUTH_REASON_TOKEN_SIZE 101
+
+// `token_format`
+#define NDDEV_AUTH_REASON_TOKEN_FORMAT 102
+
+// `token_encoding`
+#define NDDEV_AUTH_REASON_TOKEN_ENCODING 103
+
+// `header_json`
+#define NDDEV_AUTH_REASON_HEADER_JSON 201
+
+// `header_fields`
+#define NDDEV_AUTH_REASON_HEADER_FIELDS 202
+
+// `header_typ`
+#define NDDEV_AUTH_REASON_HEADER_TYP 203
+
+// `header_alg`
+#define NDDEV_AUTH_REASON_HEADER_ALG 204
+
+// `header_kid`
+#define NDDEV_AUTH_REASON_HEADER_KID 205
+
+// `key_unknown`
+#define NDDEV_AUTH_REASON_KEY_UNKNOWN 301
+
+// `signature`
+#define NDDEV_AUTH_REASON_SIGNATURE 302
+
+// `payload_json`
+#define NDDEV_AUTH_REASON_PAYLOAD_JSON 401
+
+// `iss_missing`
+#define NDDEV_AUTH_REASON_ISS_MISSING 411
+
+// `iss_invalid`
+#define NDDEV_AUTH_REASON_ISS_INVALID 412
+
+// `iss_mismatch`
+#define NDDEV_AUTH_REASON_ISS_MISMATCH 413
+
+// `aud_missing`
+#define NDDEV_AUTH_REASON_AUD_MISSING 421
+
+// `aud_invalid`
+#define NDDEV_AUTH_REASON_AUD_INVALID 422
+
+// `aud_mismatch`
+#define NDDEV_AUTH_REASON_AUD_MISMATCH 423
+
+// `token_use_missing`
+#define NDDEV_AUTH_REASON_TOKEN_USE_MISSING 431
+
+// `token_use_invalid`
+#define NDDEV_AUTH_REASON_TOKEN_USE_INVALID 432
+
+// `token_use_mismatch`
+#define NDDEV_AUTH_REASON_TOKEN_USE_MISMATCH 433
+
+// `principal_kind_missing`
+#define NDDEV_AUTH_REASON_PRINCIPAL_KIND_MISSING 441
+
+// `principal_kind_invalid`
+#define NDDEV_AUTH_REASON_PRINCIPAL_KIND_INVALID 442
+
+// `principal_kind_unknown`
+#define NDDEV_AUTH_REASON_PRINCIPAL_KIND_UNKNOWN 443
+
+// `principal_kind_not_allowed`
+#define NDDEV_AUTH_REASON_PRINCIPAL_KIND_NOT_ALLOWED 444
+
+// `client_id_missing`
+#define NDDEV_AUTH_REASON_CLIENT_ID_MISSING 451
+
+// `client_id_invalid`
+#define NDDEV_AUTH_REASON_CLIENT_ID_INVALID 452
+
+// `jti_missing`
+#define NDDEV_AUTH_REASON_JTI_MISSING 461
+
+// `jti_invalid`
+#define NDDEV_AUTH_REASON_JTI_INVALID 462
+
+// `sub_missing`
+#define NDDEV_AUTH_REASON_SUB_MISSING 471
+
+// `sub_invalid`
+#define NDDEV_AUTH_REASON_SUB_INVALID 472
+
+// `sub_kind_mismatch`
+#define NDDEV_AUTH_REASON_SUB_KIND_MISMATCH 473
+
+// `tenant_id_missing`
+#define NDDEV_AUTH_REASON_TENANT_ID_MISSING 481
+
+// `tenant_id_invalid`
+#define NDDEV_AUTH_REASON_TENANT_ID_INVALID 482
+
+// `tenant_id_mismatch`
+#define NDDEV_AUTH_REASON_TENANT_ID_MISMATCH 483
+
+// `place_id_missing`
+#define NDDEV_AUTH_REASON_PLACE_ID_MISSING 491
+
+// `place_id_invalid`
+#define NDDEV_AUTH_REASON_PLACE_ID_INVALID 492
+
+// `place_id_mismatch`
+#define NDDEV_AUTH_REASON_PLACE_ID_MISMATCH 493
+
+// `sid_missing`
+#define NDDEV_AUTH_REASON_SID_MISSING 501
+
+// `sid_invalid`
+#define NDDEV_AUTH_REASON_SID_INVALID 502
+
+// `sid_forbidden`
+#define NDDEV_AUTH_REASON_SID_FORBIDDEN 503
+
+// `membership_ver_missing`
+#define NDDEV_AUTH_REASON_MEMBERSHIP_VER_MISSING 511
+
+// `membership_ver_invalid`
+#define NDDEV_AUTH_REASON_MEMBERSHIP_VER_INVALID 512
+
+// `scopes_missing`
+#define NDDEV_AUTH_REASON_SCOPES_MISSING 521
+
+// `scopes_invalid`
+#define NDDEV_AUTH_REASON_SCOPES_INVALID 522
+
+// `amr_invalid`
+#define NDDEV_AUTH_REASON_AMR_INVALID 532
+
+// `auth_time_missing`
+#define NDDEV_AUTH_REASON_AUTH_TIME_MISSING 541
+
+// `auth_time_invalid`
+#define NDDEV_AUTH_REASON_AUTH_TIME_INVALID 542
+
+// `auth_time_in_future`
+#define NDDEV_AUTH_REASON_AUTH_TIME_IN_FUTURE 543
+
+// `iat_missing`
+#define NDDEV_AUTH_REASON_IAT_MISSING 551
+
+// `iat_invalid`
+#define NDDEV_AUTH_REASON_IAT_INVALID 552
+
+// `iat_in_future`
+#define NDDEV_AUTH_REASON_IAT_IN_FUTURE 553
+
+// `nbf_missing`
+#define NDDEV_AUTH_REASON_NBF_MISSING 561
+
+// `nbf_invalid`
+#define NDDEV_AUTH_REASON_NBF_INVALID 562
+
+// `nbf_in_future`
+#define NDDEV_AUTH_REASON_NBF_IN_FUTURE 563
+
+// `exp_missing`
+#define NDDEV_AUTH_REASON_EXP_MISSING 571
+
+// `exp_invalid`
+#define NDDEV_AUTH_REASON_EXP_INVALID 572
+
+// `expired`
+#define NDDEV_AUTH_REASON_EXPIRED 573
+
+// `time_order`
+#define NDDEV_AUTH_REASON_TIME_ORDER 581
+
+// `lifetime`
+#define NDDEV_AUTH_REASON_LIFETIME 582
+
 #ifdef __cplusplus
 extern "C" {
 #endif // __cplusplus
 
-// Returns the ABI version (`0x00010000`).
+// Returns the ABI version of the library. Compare it with `NDDEV_AUTH_V1_ABI_VERSION`: the
+// major version must be equal, the minor version of the library must not be lower.
 NDDEV_AUTH_API uint32_t nddev_auth_v1_abi_version(void);
 
 // Opens a new verifier handle from a UTF-8 JSON policy buffer.
+//
+// A policy with an unknown, repeated or `null` setting is refused with
+// `NDDEV_AUTH_STATUS_INVALID_ARGUMENT`. This includes `required_tenant` and the other settings
+// that only release 0.1 knew.
 //
 // Copies and validates `policy[0..policy_len]` during the call; the buffer is
 // never retained after return. On error, writes `0` to `*out_handle` when valid.
@@ -76,14 +261,16 @@ int32_t nddev_auth_v1_open(const uint8_t *policy,
 // Never blocks on network I/O. For offline static-JWKS handles, returns `OK`.
 NDDEV_AUTH_API int32_t nddev_auth_v1_refresh(uint64_t handle);
 
-// Verifies a compact `at+jwt` Ed25519 token locally against the handle's atomic JWKS snapshot.
+// Checks an access token with the keys that are already loaded.
 //
-// - Never performs network I/O or blocks on locks.
-// - Writes bounded UTF-8 JSON (excluding NUL) into `out` and sets `*written`.
-// - Calling with `out == NULL && capacity == 0` performs a size query: on a valid
-//   token, sets `*written` to the exact required byte length and returns
-//   `NDDEV_AUTH_STATUS_BUFFER_TOO_SMALL`.
-// - On all other errors, sets `*written = 0` and writes zero bytes to `out`.
+// - Never uses the network and never waits for it.
+// - Writes the answer as UTF-8 JSON without a NUL into `out` and its length into `*written`.
+// - With `out == NULL && capacity == 0` it only reports the length: for a valid token it sets
+//   `*written` and returns `NDDEV_AUTH_STATUS_BUFFER_TOO_SMALL`.
+// - On all other errors it sets `*written = 0` and does not touch `out`.
+//
+// The answer says who is calling. It does not say what the caller may do, and the token may
+// have been revoked.
 //
 // # Safety
 // - `written` must be a valid, aligned, writable pointer to a `size_t`.
@@ -96,6 +283,32 @@ int32_t nddev_auth_v1_verify(uint64_t handle,
                              uint8_t *out,
                              size_t capacity,
                              size_t *written);
+
+// Does the same as `nddev_auth_v1_verify` and also reports why a token was refused.
+//
+// The reason is for your log. **Never show it to the sender of the token**: it helps someone
+// who is trying to build one. The sender only learns that the token is not valid.
+//
+// `*reason` is one of the `NDDEV_AUTH_REASON_*` numbers when the function returns
+// `NDDEV_AUTH_STATUS_INVALID_TOKEN`, and 0 in all other cases. New reasons may be added.
+//
+// # Safety
+// - The same as for `nddev_auth_v1_verify`.
+// - `reason` must be a valid, aligned, writable pointer to an `int32_t`.
+NDDEV_AUTH_API
+int32_t nddev_auth_v1_verify_with_reason(uint64_t handle,
+                                         const uint8_t *jwt,
+                                         size_t jwt_len,
+                                         uint8_t *out,
+                                         size_t capacity,
+                                         size_t *written,
+                                         int32_t *reason);
+
+// Returns the name of a reason, such as `expired`, for your log.
+//
+// The text is NUL-terminated ASCII, belongs to the library and must not be freed. It stays
+// valid as long as the library is loaded. For 0 it is `none`, for an unknown number `unknown`.
+NDDEV_AUTH_API const char *nddev_auth_v1_reason_name(int32_t reason);
 
 // Closes a verifier handle, barring new calls, cancelling background refresh,
 // draining outstanding tasks, and joining the worker thread on the last URI handle.

@@ -6,6 +6,10 @@ set -euo pipefail
 
 library="$1"
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+if [ ! -s "${library}" ]; then
+  echo "ERROR: there is no library ${library}" >&2
+  exit 1
+fi
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
 name='auth.rule.switch|switch_off'
