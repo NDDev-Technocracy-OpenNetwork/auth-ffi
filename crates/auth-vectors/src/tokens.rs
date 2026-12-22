@@ -9,7 +9,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::mint::{
-    AUDIENCE, Fields, ISSUER, JTI, Keys, NOW, OTHER_PLACE, OTHER_TENANT, PERSON, PLACE, TENANT,
+    AUDIENCE, Fields, ISSUER, JTI, Keys, OTHER_PLACE, OTHER_TENANT, PERSON, PLACE, TENANT,
     add_group_order, b64, hmac_sha256, loosen, quote, seal, sign, unb64,
 };
 
@@ -68,12 +68,18 @@ const MALFORMED: &str = "malformed";
 
 struct Builder {
     keys: Keys,
+    now: i64,
+    live: bool,
     cases: Vec<Case>,
 }
 
-pub fn build() -> TokenSet {
+/// `live` keeps a few seconds of distance to every limit that the running clock could cross
+/// between writing the tokens and checking them.
+pub fn build(now: i64, live: bool) -> TokenSet {
     let mut set = Builder {
         keys: Keys::new(),
+        now,
+        live,
         cases: Vec::new(),
     };
     set.accepted();
@@ -89,7 +95,7 @@ pub fn build() -> TokenSet {
     set.order_of_checks();
     TokenSet {
         contract_version: 2,
-        now: NOW,
+        now,
         policies: policies(),
         tokens: set.cases,
     }
@@ -241,15 +247,17 @@ impl Builder {
     }
 
     fn mint_header(&self, header: impl AsRef<[u8]>) -> String {
-        sign(header, Fields::person(NOW).json(), &self.keys.access_1)
+        let now = self.now;
+        sign(header, Fields::person(now).json(), &self.keys.access_1)
     }
 
     /// A person's token of exactly `length` bytes, filled up with an unknown field.
     /// The shorter header with `EdDSA` cannot give 8192: base64url never has 4n + 1 characters.
     fn sized(&self, length: usize) -> String {
+        let now = self.now;
         let header = Fields::header("access-1").text("alg", "Ed25519").json();
         let filled = |n: usize| {
-            let payload = Fields::person(NOW).text("padding", &"x".repeat(n)).json();
+            let payload = Fields::person(now).text("padding", &"x".repeat(n)).json();
             sign(&header, payload, &self.keys.access_1)
         };
         let near = (length - filled(0).len()) / 4 * 3;
@@ -260,7 +268,8 @@ impl Builder {
     }
 
     fn accepted(&mut self) {
-        let person = Fields::person(NOW);
+        let now = self.now;
+        let person = Fields::person(now);
         self.accept(
             "person",
             None,
@@ -272,21 +281,21 @@ impl Builder {
             "service",
             None,
             "default",
-            &Fields::service(NOW),
+            &Fields::service(now),
             "A service has no session and here no place.",
         );
         self.accept(
             "guest",
             None,
             "default",
-            &Fields::guest(NOW),
+            &Fields::guest(now),
             "A guest with required fields only.",
         );
         self.accept(
             "kiosk",
             None,
             "default",
-            &Fields::kiosk(NOW),
+            &Fields::kiosk(now),
             "A shared device.",
         );
         self.accept(
@@ -300,24 +309,24 @@ impl Builder {
             "service_with_place",
             None,
             "default",
-            &Fields::service(NOW).text("place_id", PLACE),
+            &Fields::service(now).text("place_id", PLACE),
             "A service may be bound to a place.",
         );
         self.accept(
             "service_with_empty_scopes",
             None,
             "default",
-            &Fields::service(NOW).raw("scopes", "[]"),
+            &Fields::service(now).raw("scopes", "[]"),
             "A service must have the list, but it may be empty.",
         );
-        for (name, fields) in [("guest", Fields::guest(NOW)), ("kiosk", Fields::kiosk(NOW))] {
+        for (name, fields) in [("guest", Fields::guest(now)), ("kiosk", Fields::kiosk(now))] {
             self.accept(
                 &format!("{name}_with_optional_fields"),
                 None,
                 "default",
                 &fields
                     .raw("membership_ver", "0")
-                    .raw("auth_time", (NOW - 50).to_string())
+                    .raw("auth_time", (now - 50).to_string())
                     .raw("amr", r#"["pin"]"#),
                 "Fields that this kind may have but does not need are returned.",
             );
@@ -400,7 +409,8 @@ impl Builder {
     }
 
     fn text_form(&mut self) {
-        let good = self.mint(&Fields::person(NOW));
+        let now = self.now;
+        let good = self.mint(&Fields::person(now));
         let (input, signature) = good.rsplit_once('.').expect("three parts");
         let (header, payload) = input.split_once('.').expect("three parts");
 
@@ -513,7 +523,7 @@ impl Builder {
         );
 
         let (input, signature) = (0..999)
-            .map(|n| self.mint(&Fields::person(NOW).text("jti", &format!("token-{n}"))))
+            .map(|n| self.mint(&Fields::person(now).text("jti", &format!("token-{n}"))))
             .find_map(|token| {
                 let (input, signature) = token.rsplit_once('.')?;
                 (signature.contains('-') && signature.contains('_'))
@@ -529,7 +539,7 @@ impl Builder {
             "The signature is right, but written with + and / instead of - and _.",
         );
         let payload = (0..3)
-            .map(|n| b64(Fields::person(NOW).text("padding", &"x".repeat(n)).json()))
+            .map(|n| b64(Fields::person(now).text("padding", &"x".repeat(n)).json()))
             .find(|part| part.len() % 4 != 0)
             .expect("one of three lengths leaves unused bits");
         let token = seal(
@@ -547,6 +557,7 @@ impl Builder {
     }
 
     fn header(&mut self) {
+        let now = self.now;
         let header = || Fields::header("access-1");
         let public = b64(self.keys.access_1.verifying_key().as_bytes());
         let jwk = format!(r#"{{"kty":"OKP","crv":"Ed25519","x":"{public}"}}"#);
@@ -621,7 +632,7 @@ impl Builder {
             self.refuse(name, MALFORMED, "H1", "header_fields", token, why);
         }
         let stranger = &self.keys.stranger;
-        let payload = Fields::person(NOW).json();
+        let payload = Fields::person(now).json();
         let evil = b64(stranger.verifying_key().as_bytes());
         let forged = [
             (
@@ -674,9 +685,9 @@ impl Builder {
         }
         let id_token = format!(
             r#"{{"iss":"{ISSUER}","aud":"web","sub":"{PERSON}","jti":"{JTI}","tenant_id":"{TENANT}","nonce":"n","auth_time":{},"iat":{},"exp":{},"token_use":"id"}}"#,
-            NOW - 10,
-            NOW - 10,
-            NOW + 900
+            now - 10,
+            now - 10,
+            now + 900
         );
         let token = sign(
             Fields::header("id-1").text("typ", "JWT").json(),
@@ -693,7 +704,7 @@ impl Builder {
         );
         let token = sign(
             header().text("typ", "mfa-enroll+jwt").json(),
-            Fields::person(NOW)
+            Fields::person(now)
                 .text("token_use", "mfa_enrollment")
                 .json(),
             &self.keys.access_1,
@@ -707,7 +718,7 @@ impl Builder {
             "A token for enrolling a second factor, signed with the same key.",
         );
 
-        let good = self.mint(&Fields::person(NOW));
+        let good = self.mint(&Fields::person(now));
         let signature = good.rsplit('.').next().expect("three parts").to_owned();
         for (name, alg) in [("alg_none", "none"), ("alg_none_in_mixed_case", "nOnE")] {
             let token = format!(
@@ -793,8 +804,9 @@ impl Builder {
     }
 
     fn signature(&mut self) {
+        let now = self.now;
         let keys = Keys::new();
-        let payload = Fields::person(NOW).json();
+        let payload = Fields::person(now).json();
         let by = |kid: &str, key| sign(Fields::header(kid).json(), &payload, key);
         let longest_kid = "k".repeat(64);
         for (name, class, token, why) in [
@@ -850,7 +862,7 @@ impl Builder {
         let bytes = unb64(signature);
         let mut changed = bytes.clone();
         changed[0] ^= 1;
-        let other = self.mint(&Fields::person(NOW).text("sub", "someone-else"));
+        let other = self.mint(&Fields::person(now).text("sub", "someone-else"));
         let other_input = other.rsplit_once('.').expect("three parts").0;
         for (name, class, token, why) in [
             (
@@ -913,7 +925,8 @@ impl Builder {
     }
 
     fn strict_json(&mut self) {
-        let person = Fields::person(NOW);
+        let now = self.now;
+        let person = Fields::person(now);
         let deep = |levels: usize| format!("{}{}", "[".repeat(levels), "]".repeat(levels));
         self.accept(
             "deepest_json",
@@ -1141,7 +1154,7 @@ impl Builder {
             let token = self.mint_payload(end(&format!(r#","x":{number}"#)));
             self.refuse(name, MALFORMED, "J6", "payload_json", token, why);
         }
-        let token = self.mint(&person.clone().raw("exp", format!("{}.0", NOW + 900)));
+        let token = self.mint(&person.clone().raw("exp", format!("{}.0", now + 900)));
         self.refuse(
             "exp_with_fraction",
             MALFORMED,
@@ -1191,7 +1204,8 @@ impl Builder {
 
     /// Fields that every kind of principal must have.
     fn claims(&mut self) {
-        let person = Fields::person(NOW);
+        let now = self.now;
+        let person = Fields::person(now);
         for (name, rule) in [
             ("iss", "C1"),
             ("aud", "C2"),
@@ -1232,7 +1246,7 @@ impl Builder {
                 .raw("__proto__", r#"{"sid":"session-1"}"#),
             "In JavaScript a careless copy of the fields would find sid in the prototype.",
         );
-        let old = Fields::person(NOW);
+        let old = Fields::person(now);
         let old = [
             "token_use",
             "principal_kind",
@@ -1356,10 +1370,11 @@ impl Builder {
 
     /// Fields that depend on the kind of principal.
     fn claims_by_kind(&mut self) {
-        let person = || Fields::person(NOW);
-        let service = || Fields::service(NOW);
-        let guest = || Fields::guest(NOW);
-        let kiosk = || Fields::kiosk(NOW);
+        let now = self.now;
+        let person = || Fields::person(now);
+        let service = || Fields::service(now);
+        let guest = || Fields::guest(now);
+        let kiosk = || Fields::kiosk(now);
         for (kind, fields, name, rule) in [
             ("person", person(), "place_id", "C8"),
             ("guest", guest(), "place_id", "C8"),
@@ -1475,7 +1490,8 @@ impl Builder {
 
     /// Wrong types and forms of single values.
     fn values(&mut self) {
-        let person = Fields::person(NOW);
+        let now = self.now;
+        let person = Fields::person(now);
         for (field, rule) in [
             ("client_id", "C5"),
             ("jti", "C5"),
@@ -1599,7 +1615,8 @@ impl Builder {
     }
 
     fn lists(&mut self) {
-        let person = Fields::person(NOW);
+        let now = self.now;
+        let person = Fields::person(now);
         let scopes = |count: usize| {
             let items: Vec<String> = (0..count).map(|n| quote(&format!("s{n}"))).collect();
             format!("[{}]", items.join(","))
@@ -1694,13 +1711,16 @@ impl Builder {
     }
 
     fn time(&mut self) {
-        // Offsets from `NOW`. The clock tolerance is 30 seconds, except in `no_tolerance`.
+        let now = self.now;
+        let live = self.live;
+        let edge = |exact: i64, distant: i64| if live { distant } else { exact };
+        // Offsets from `now`. The clock tolerance is 30 seconds, except in `no_tolerance`.
         let at = |iat: i64, nbf: i64, exp: i64| {
-            Fields::person(NOW)
-                .raw("auth_time", (NOW - 5000).to_string())
-                .raw("iat", (NOW + iat).to_string())
-                .raw("nbf", (NOW + nbf).to_string())
-                .raw("exp", (NOW + exp).to_string())
+            Fields::person(now)
+                .raw("auth_time", (now - 5000).to_string())
+                .raw("iat", (now + iat).to_string())
+                .raw("nbf", (now + nbf).to_string())
+                .raw("exp", (now + exp).to_string())
         };
         for (name, rule, policy, fields, why) in [
             (
@@ -1714,7 +1734,7 @@ impl Builder {
                 "shortest_lifetime",
                 "D1",
                 "default",
-                at(0, 0, 1),
+                at(edge(0, 20), edge(0, 20), edge(1, 21)),
                 "One second.",
             ),
             (
@@ -1742,7 +1762,7 @@ impl Builder {
                 "exp_at_tolerance",
                 "D5",
                 "default",
-                at(-600, -600, -29),
+                at(-600, -600, edge(-29, -5)),
                 "Expired 29 seconds ago.",
             ),
             (
@@ -1756,7 +1776,7 @@ impl Builder {
                 "exp_is_next_second",
                 "D5",
                 "no_tolerance",
-                at(-600, -600, 1),
+                at(-600, -600, edge(1, 600)),
                 "The last valid second.",
             ),
         ] {
@@ -1766,7 +1786,7 @@ impl Builder {
             "auth_time_at_tolerance",
             Some("D6"),
             "default",
-            &at(-10, -10, 900).raw("auth_time", (NOW + 30).to_string()),
+            &at(-10, -10, 900).raw("auth_time", (now + 30).to_string()),
             "Later than iat, but within the tolerance: two servers may have different clocks.",
         );
         for (name, class, rule, reason, policy, fields, why) in [
@@ -1848,7 +1868,7 @@ impl Builder {
                 "D3",
                 "iat_in_future",
                 "default",
-                at(31, 31, 900),
+                at(edge(31, 600), edge(31, 600), 900),
                 "Issued 31 seconds from now.",
             ),
             (
@@ -1866,7 +1886,7 @@ impl Builder {
                 "D4",
                 "nbf_in_future",
                 "default",
-                at(-10, 31, 900),
+                at(-10, edge(31, 600), 900),
                 "Valid in 31 seconds.",
             ),
             (
@@ -1875,7 +1895,7 @@ impl Builder {
                 "D4",
                 "nbf_in_future",
                 "no_tolerance",
-                at(0, 1, 900),
+                at(0, edge(1, 600), 900),
                 "Valid in one second, no tolerance.",
             ),
             (
@@ -1914,14 +1934,14 @@ impl Builder {
             "auth_time_beyond_tolerance",
             "D6",
             "auth_time_in_future",
-            &at(-10, -10, 900).raw("auth_time", (NOW + 31).to_string()),
+            &at(-10, -10, 900).raw("auth_time", (now + edge(31, 600)).to_string()),
             "Signed in 31 seconds from now.",
         );
         self.refuse_fields(
             "service_auth_time_in_future",
             "D6",
             "auth_time_in_future",
-            &Fields::service(NOW).raw("auth_time", (NOW + 500).to_string()),
+            &Fields::service(now).raw("auth_time", (now + 500).to_string()),
             "Optional for a service, but still checked.",
         );
         self.refuse_fields(
@@ -1934,8 +1954,9 @@ impl Builder {
     }
 
     fn policy(&mut self) {
-        let person = Fields::person(NOW);
-        let service = Fields::service(NOW);
+        let now = self.now;
+        let person = Fields::person(now);
+        let service = Fields::service(now);
         for (name, rule, policy, fields, why) in [
             (
                 "person_where_only_people",
@@ -1989,7 +2010,7 @@ impl Builder {
                 "P1",
                 "principal_kind_not_allowed",
                 "people_only",
-                Fields::guest(NOW),
+                Fields::guest(now),
                 "A guest is not a person with an account.",
             ),
             (
@@ -1997,7 +2018,7 @@ impl Builder {
                 "P1",
                 "principal_kind_not_allowed",
                 "people_only",
-                Fields::kiosk(NOW),
+                Fields::kiosk(now),
                 "A kiosk is a device.",
             ),
             (
@@ -2041,12 +2062,13 @@ impl Builder {
 
     /// Tokens with two faults: the reason shows which check came first.
     fn order_of_checks(&mut self) {
-        let person = Fields::person(NOW);
+        let now = self.now;
+        let person = Fields::person(now);
         let expired = person
             .clone()
-            .raw("iat", (NOW - 2000).to_string())
-            .raw("nbf", (NOW - 2000).to_string())
-            .raw("exp", (NOW - 1000).to_string());
+            .raw("iat", (now - 2000).to_string())
+            .raw("nbf", (now - 2000).to_string())
+            .raw("exp", (now - 1000).to_string());
         let header = Fields::header("access-1");
         let stranger = &self.keys.stranger;
         let cases = [
@@ -2097,7 +2119,7 @@ impl Builder {
                     &expired
                         .clone()
                         .without("exp")
-                        .raw("iat", (NOW + 5000).to_string()),
+                        .raw("iat", (now + 5000).to_string()),
                 ),
                 "exp is missing and iat is in the future.",
             ),
@@ -2117,7 +2139,7 @@ impl Builder {
                 "order_lifetime_before_expiry",
                 "D2",
                 "lifetime",
-                self.mint(&expired.clone().raw("iat", (NOW - 9000).to_string())),
+                self.mint(&expired.clone().raw("iat", (now - 9000).to_string())),
                 "Expired, and its lifetime was too long.",
             ),
         ];
