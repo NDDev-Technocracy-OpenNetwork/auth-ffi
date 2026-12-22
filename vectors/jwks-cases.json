@@ -620,6 +620,22 @@
     },
     {
       "accept": false,
+      "jwks": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"AgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"d\":\"AA\",\"kid\":\"n1\",\"kty\":\"NEW\"}]}",
+      "name": "order_private_part_before_invalid_key",
+      "reason": "jwks_private_key",
+      "rule": "S3",
+      "why": "The first key breaks S5, the second S3. Rules go before keys."
+    },
+    {
+      "accept": false,
+      "jwks": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\"},{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\"},{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k2\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"AgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}]}",
+      "name": "order_invalid_key_before_same_kid",
+      "reason": "jwks_invalid_key",
+      "rule": "S5",
+      "why": "The second key breaks S6, the third S5. Rules go before keys."
+    },
+    {
+      "accept": false,
       "jwks": "{\"keys\":[{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\"},{\"alg\":\"EdDSA\",\"crv\":\"Ed25519\",\"key_ops\":[\"verify\"],\"kid\":\"k1\",\"kty\":\"OKP\",\"use\":\"sig\",\"x\":\"7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E\"}]}",
       "name": "same_kid_twice",
       "reason": "jwks_duplicate_kid",

@@ -367,6 +367,23 @@ pub fn cases(keys: &Keys) -> Vec<Case> {
         "The whole set is refused, not only the bad key.",
     );
     refuse(
+        "order_private_part_before_invalid_key",
+        "S3",
+        "jwks_private_key",
+        set(&[
+            jwk("k1", not_a_point),
+            json!({"kty": "NEW", "kid": "n1", "d": "AA"}),
+        ]),
+        "The first key breaks S5, the second S3. Rules go before keys.",
+    );
+    refuse(
+        "order_invalid_key_before_same_kid",
+        "S5",
+        "jwks_invalid_key",
+        set(&[good(), good(), jwk("k2", not_a_point)]),
+        "The second key breaks S6, the third S5. Rules go before keys.",
+    );
+    refuse(
         "same_kid_twice",
         "S6",
         "jwks_duplicate_kid",
