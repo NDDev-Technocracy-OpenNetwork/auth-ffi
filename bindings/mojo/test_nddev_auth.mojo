@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """
-Conformance smoke test for the Mojo 1.2/1.3 `AuthVerifier` binding.
+Conformance smoke test for the Mojo 1.3 `AuthVerifier` binding.
 
 Usage:
   mojo run -I bindings/mojo bindings/mojo/test_nddev_auth.mojo \
@@ -19,28 +19,22 @@ from nddev_auth import (
 )
 
 
-fn read_text(path: String) raises -> String:
+def read_text(path: String) raises -> String:
     with open(path, "r") as f:
         return f.read()
 
 
-fn extract_token(json_text: String, vector_name: String) raises -> String:
-    var needle = '"name": "' + vector_name + '"'
-    var pos = json_text.find(needle)
-    if pos < 0:
+def extract_token(json_text: String, vector_name: String) raises -> String:
+    var after_name = json_text.split('"name": "' + vector_name + '"')
+    if len(after_name) < 2:
         raise Error("vector not found: " + vector_name)
-    var tok_key = '"token": "'
-    var tok_pos = json_text.find(tok_key, pos)
-    if tok_pos < 0:
+    var after_key = after_name[1].split('"token": "')
+    if len(after_key) < 2:
         raise Error("token field missing for: " + vector_name)
-    var start = tok_pos + len(tok_key)
-    var end = json_text.find('"', start)
-    if end < 0:
-        raise Error("unterminated token string for: " + vector_name)
-    return String(json_text[start:end])
+    return String(after_key[1].split('"')[0])
 
 
-fn main() raises:
+def main() raises:
     var args = argv()
     if len(args) < 4:
         raise Error(
@@ -72,13 +66,15 @@ fn main() raises:
     var res_ok = verifier.verify(tok_full)
     if res_ok.status != NDDEV_AUTH_STATUS_OK:
         raise Error("expected OK for valid_primary_full_claims, got " + String(res_ok.status))
-    if res_ok.claims_utf8.find('"schema_version":1') < 0:
+    if '"schema_version":1' not in res_ok.claims_utf8:
         raise Error("missing schema_version in verified claims")
-    if res_ok.claims_utf8.find('"tenant":"tenant-alpha"') < 0:
+    if '"tenant":"tenant-alpha"' not in res_ok.claims_utf8:
         raise Error("missing tenant in verified claims")
+    if '"sub":"user-üñîçødé"' not in res_ok.claims_utf8:
+        raise Error("missing UTF-8 subject in verified claims")
 
     # Negative vectors
-    var negatives = List[String](
+    var negatives: List[String] = [
         "invalid_expired",
         "invalid_future_nbf",
         "invalid_wrong_issuer",
@@ -87,7 +83,7 @@ fn main() raises:
         "invalid_jwk_header_injection",
         "invalid_unknown_kid",
         "invalid_id_token_substitution_nonce",
-    )
+    ]
     for i in range(len(negatives)):
         var bad_tok = extract_token(vectors_json, negatives[i])
         var res_bad = verifier.verify(bad_tok)
