@@ -121,7 +121,9 @@ The header must be strict JSON, see [Strict JSON](#strict-json). Reason: `header
 | Id | Rule | Reason |
 |---|---|---|
 | `K1` | A key with this `kid` is among the access token keys you were given. | `key_unknown` |
-| `K2` | The third part is a 64-byte Ed25519 signature over the bytes of the first two parts with the `.` between them, exactly as received. The half `S` of the signature is below the group order (RFC 8032, section 5.1.7). | `signature` |
+| `K2` | The third part is a 64-byte Ed25519 signature over the bytes of the first two parts with the `.` between them, exactly as received. Its first half `R` is not a point of small order. Its second half `S` is below the group order (RFC 8032, section 5.1.7). | `signature` |
+
+Libraries disagree about `R`. Only the holder of the key can make a signature with an `R` of small order, but one verifier would accept that token and another would refuse it. If your library accepts it, compare `R` with the seven values in [Points of small order](#points-of-small-order).
 
 ### 4. Payload
 
@@ -196,7 +198,7 @@ If your JSON library hides repeated names, parse the text, write it again in com
 
 For an accepted token, give the application the fields from the table above and the `kid`. Leave out optional fields that were absent, except `scopes` and `amr`, which become empty lists. Do not pass on anything else.
 
-For a refused token there are two different answers:
+For a refused token there are two different answers. This is not about a verifier without keys, see [Loading keys](#loading-keys).
 
 - **To the sender:** only that the token is not valid, for example HTTP 401 with `invalid_token`. Do not say why. The reason helps someone who is trying to build a token.
 - **To your log:** the reason from the tables above. Do not write the token or text taken from it to the log.
@@ -216,14 +218,19 @@ Public keys are published as a JWK Set (RFC 7517, RFC 8037):
 | Id | Rule | Reason |
 |---|---|---|
 | `S1` | The set is at most 262144 bytes of JSON that follows `J1` to `J4`. It does not have to be compact. | `jwks_json` |
-| `S2` | It has a list `keys` with 1 to 64 objects. If `generation` is present, it is an integer from 0 to 2^53 - 1. A verifier that refreshes its keys does not go back to a lower number. | `jwks_structure` |
+| `S2` | It has a list `keys` with 1 to 64 objects. If `generation` is present, it is an integer from 0 to 2^53 - 1. | `jwks_structure` |
 | `S3` | No key contains private or shared secret parts: `d`, `p`, `q`, `dp`, `dq`, `qi`, `oth`, `k`. | `jwks_private_key` |
 | `S4` | Skip a key that is not for checking these tokens. A key is for these tokens if `kty` is `OKP`, `crv` is `Ed25519`, `alg` is absent or one of the names in `H3`, `use` is absent or `sig`, and `key_ops` is absent or exactly `["verify"]`. | |
-| `S5` | In every remaining key, `kid` follows `H4`, and `x` is base64url as in `T3`, 32 bytes long, a valid point of the curve and not a point of small order. With a point of small order anybody can produce a signature. | `jwks_invalid_key` |
+| `S5` | In every remaining key, `kid` follows `H4`, and `x` is base64url as in `T3` and 32 bytes long. Without the highest bit of the last byte, `x` is a number (little endian) below 2^255 - 19. It is a valid point of the curve and not a point of small order. | `jwks_invalid_key` |
 | `S6` | No two remaining keys have the same `kid`. | `jwks_duplicate_kid` |
 | `S7` | At least one key remains. | `jwks_no_key` |
+| `S8` | When a new set replaces the current one, and the current one has a `generation`: the new set has one too, it is not lower, and if it is equal, the keys are the same. | |
 
-Many libraries do not check for points of small order. If yours does not, clear the highest bit of the last byte of `x` and refuse these seven values (hexadecimal):
+If any rule except `S4` is broken, refuse the whole set and keep using the current one. `S4` lets the issuer add a new type of key without breaking verifiers that do not know it yet. `S8` stops an old copy of the set from bringing back a key that was withdrawn.
+
+### Points of small order
+
+With a public key of small order anybody can produce a signature. Many libraries do not check for that. If yours does not, clear the highest bit of the last byte of `x` (rule `S5`) or of `R` (rule `K2`) and refuse these seven values (hexadecimal):
 
 ```text
 0000000000000000000000000000000000000000000000000000000000000000
@@ -235,7 +242,16 @@ edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f
 eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f
 ```
 
-If any rule except `S4` is broken, refuse the whole set and keep using the previous one. `S4` lets the issuer add a new type of key without breaking verifiers that do not know it yet.
+The last two are also not below 2^255 - 19. Some libraries accept such numbers silently and subtract 2^255 - 19, so check this yourself.
+
+### Loading keys
+
+These rules are for a verifier that downloads its key set.
+
+- **A sender never waits for a download.** Check every token with the keys you already have. Download new keys on the side: before the current ones become too old, and when a token names an unknown `kid`.
+- **An unknown `kid` starts a download at most once in 30 seconds**, no matter whether the last download succeeded. Anybody can send tokens with invented ids. The token itself is refused with `key_unknown` at once.
+- **After a failed download, wait longer before each new attempt.** Incoming tokens do not shorten the wait. The only exception is an unknown `kid`, within its own limit of 30 seconds.
+- **Having no keys is not a refusal.** If no set was loaded yet, or the current one is older than you allow, you cannot say anything about the token. Report a separate error, `keys_unavailable`, before you look at the token. Answer the sender with HTTP 503, not with 401: the token may be good, and the sender should try again later. The C ABI reports this as `NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE`, without a reason.
 
 ## Rules for the issuer
 

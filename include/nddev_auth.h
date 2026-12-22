@@ -39,7 +39,8 @@
 // Unknown, zero, or already-closed verifier handle.
 #define NDDEV_AUTH_STATUS_INVALID_HANDLE 2
 
-// JWKS cache is cold or past its hard expiry cutoff.
+// There are no keys yet, or they are too old (`keys_unavailable` in the contract). This says
+// nothing about the token: answer its sender with HTTP 503, not with 401.
 #define NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE 3
 
 // The token is not valid. This is all that its sender may learn.

@@ -3,8 +3,9 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use curve25519_dalek::Scalar;
 use ed25519_dalek::{Signer as _, SigningKey};
-use sha2::{Digest as _, Sha256};
+use sha2::{Digest as _, Sha256, Sha512};
 
 pub const NOW: i64 = 1_800_000_000;
 pub const ISSUER: &str = "https://issuer.example.test";
@@ -195,6 +196,22 @@ pub fn add_group_order(signature: &[u8]) -> Vec<u8> {
     }
     assert_eq!(carry, 0);
     out
+}
+
+/// A signature with a chosen `R`. If `R` is the neutral point, the plain equation of RFC 8032
+/// holds. For the other points of small order it holds after multiplying by 8, which RFC 8032
+/// allows too.
+pub fn sign_with_r(signing_input: &str, key: &SigningKey, r: &[u8; 32]) -> String {
+    let hash = Sha512::new()
+        .chain_update(r)
+        .chain_update(key.verifying_key().as_bytes())
+        .chain_update(signing_input)
+        .finalize();
+    let s = Scalar::from_bytes_mod_order_wide(&hash.into()) * key.to_scalar();
+    format!(
+        "{signing_input}.{}",
+        b64([r.as_slice(), s.as_bytes()].concat())
+    )
 }
 
 pub fn hmac_sha256(key: &[u8; 32], message: &[u8]) -> Vec<u8> {

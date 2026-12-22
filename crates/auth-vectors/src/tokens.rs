@@ -8,9 +8,10 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::jwks::{SMALL_ORDER, unhex};
 use crate::mint::{
     AUDIENCE, Fields, ISSUER, JTI, Keys, OTHER_PLACE, OTHER_TENANT, PERSON, PLACE, TENANT,
-    add_group_order, b64, hmac_sha256, loosen, quote, seal, sign, unb64,
+    add_group_order, b64, hmac_sha256, loosen, quote, seal, sign, sign_with_r, unb64,
 };
 
 const MAX_TOKEN_BYTES: usize = 8192;
@@ -921,6 +922,21 @@ impl Builder {
             ),
         ] {
             self.refuse(name, class, "K2", "signature", token, why);
+        }
+        let input = input.to_owned();
+        for (n, hex) in SMALL_ORDER.iter().enumerate() {
+            let mut r = unhex(hex);
+            for label in ["", "_with_sign_bit"] {
+                self.refuse(
+                    &format!("signature_r_of_small_order_{}{label}", n + 1),
+                    MALFORMED,
+                    "K2",
+                    "signature",
+                    sign_with_r(&input, &keys.access_1, &r),
+                    "Our key made this with an R of small order. Some libraries accept it.",
+                );
+                r[31] |= 0x80;
+            }
         }
     }
 

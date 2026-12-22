@@ -376,22 +376,13 @@ fn an_extreme_clock_does_not_overflow() {
 
 #[test]
 fn a_key_set_does_not_go_back() {
-    let entry = |x: &str| json!({"kty": "OKP", "crv": "Ed25519", "kid": "k", "x": x});
     let vectors = Vectors::load();
-    let jwks: Value = serde_json::from_slice(&vectors.jwks).expect("JSON");
-    let x = |n: usize| jwks["keys"][n]["x"].as_str().expect("text");
-    let set = |generation: Option<i64>, x: &str| {
-        let mut set = json!({"keys": [entry(x)]});
-        if let Some(generation) = generation {
-            set["generation"] = generation.into();
-        }
-        KeySet::from_json(set.to_string().as_bytes()).expect("a good set")
-    };
-    let second = set(Some(2), x(0));
-    assert!(second.may_be_replaced_by(&set(Some(3), x(1))));
-    assert!(second.may_be_replaced_by(&set(Some(2), x(0))));
-    assert!(!second.may_be_replaced_by(&set(Some(2), x(1))));
-    assert!(!second.may_be_replaced_by(&set(Some(1), x(0))));
-    assert!(!second.may_be_replaced_by(&set(None, x(0))));
-    assert!(set(None, x(0)).may_be_replaced_by(&set(None, x(1))));
+    assert_eq!(vectors.replacements.len(), 7);
+    for case in &vectors.replacements {
+        let set = |name: &str| {
+            KeySet::from_json(case[name].as_str().expect("text").as_bytes()).expect("a good set")
+        };
+        let answer = set("current").may_be_replaced_by(&set("next"));
+        assert_eq!(answer, case["accept"] == true, "{}", case["name"]);
+    }
 }

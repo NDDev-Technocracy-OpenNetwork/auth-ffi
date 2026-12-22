@@ -13,6 +13,7 @@ publish = false
 # would then repeat itself in the expected answers.
 [dependencies]
 base64.workspace = true
+curve25519-dalek.workspace = true
 ed25519-dalek.workspace = true
 serde.workspace = true
 serde_json.workspace = true

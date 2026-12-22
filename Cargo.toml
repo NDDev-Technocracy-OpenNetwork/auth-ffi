@@ -34,6 +34,7 @@ cast_possible_wrap = "allow"
 arc-swap = "1.9"
 base64 = "0.22"
 cbindgen = "0.29"
+curve25519-dalek = { version = "4.1", default-features = false }
 ed25519-dalek = { version = "2.2", default-features = false, features = ["fast", "std", "zeroize"] }
 http = "1.3"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
