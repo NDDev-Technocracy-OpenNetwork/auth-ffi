@@ -70,8 +70,11 @@ At least one of `static_jwks` or `jwks_uri` (`https://` only) must be provided. 
 
 - `crates/auth-verifier-core/` — `#![forbid(unsafe_code)]` pure-Rust verifier core
 - `crates/auth-ffi/` — Thin C-ABI `cdylib` + `rlib`, handle registry, lock-free snapshot reader, lazy AWS-LC HTTPS refresher
+- `docs/access-token.md` — The access token contract that the next release (0.2.0) follows
+- `vectors/` — Test tokens for that contract, for verifiers in any language
+- `crates/auth-vectors/` — The program that writes the test tokens
 - `include/nddev_auth.h` — Generated C23/C++23 public header
-- `vectors/v1/` — Shared synthetic Ed25519 JWT & JWKS conformance corpus
+- `vectors/v1/` — Test tokens for the format of release 0.1
 - `bindings/c23/` — Strict C23 direct-link & `dlopen` test suite
 - `bindings/cpp23/` — Header-only C++23 move-only RAII wrapper (`std::span`, `std::expected`) & test suite
 - `bindings/r/` — R package with registered `.Call` C shim (`EXTPTRSXP` wrapping `uint64_t`) & test suite
