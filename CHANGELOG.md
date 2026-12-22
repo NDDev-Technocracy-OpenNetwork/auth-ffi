@@ -31,6 +31,13 @@ It still loads the library, because the functions and the file name did not chan
 - Unknown header fields, `null`, repeated names, numbers that are not integers and JSON that is not compact are refused.
 - The lifetime is at most one hour, counted from `iat`. It was up to 24 hours by policy.
 - A key set may contain keys of other types. They are skipped.
+- A public key must be written in the canonical way. A number that is not below 2^255 - 19 is refused.
+- `unknown_kid_refresh_cooldown_secs` is 30 by default and at least 30. It was 10 and at least 1.
+- `KEYSET_UNAVAILABLE` is not a refusal: answer the sender with HTTP 503, not 401.
 - An empty or a very long token gives `INVALID_TOKEN`, not `INVALID_ARGUMENT`.
 - Rust: the modules `policy`, `jwks`, `verify`, `json_strict` and `error` are gone. The policy of the C ABI is no longer part of the Rust API.
 - `vectors/v1` is replaced by `vectors/`.
+
+### Fixed
+
+- While there were no keys or they were old, every token started a new download without a pause. If the issuer was down, a flood of tokens became a flood of requests to it.
