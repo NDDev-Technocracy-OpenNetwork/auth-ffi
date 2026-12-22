@@ -7,6 +7,7 @@
 *.rs text eol=lf
 *.R text eol=lf
 *.mojo text eol=lf
+*.dart text eol=lf
 *.sh text eol=lf
 *.json text eol=lf
 *.toml text eol=lf
