@@ -1,0 +1,22 @@
+[package]
+name = "auth-vectors"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Writes the test tokens in vectors/ from the access token contract"
+publish = false
+
+# This crate must not depend on nddev-auth-verifier-core: a mistake in the verifier
+# would then repeat itself in the expected answers.
+[dependencies]
+base64.workspace = true
+ed25519-dalek.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

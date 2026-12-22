@@ -1,0 +1,29 @@
+{
+  "keys": [
+    {
+      "about": "Signs access tokens. In jwks.json.",
+      "kid": "access-1",
+      "seed": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+      "x": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w"
+    },
+    {
+      "about": "The next key for access tokens. In jwks.json.",
+      "kid": "access-2",
+      "seed": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+      "x": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+    },
+    {
+      "about": "Signs ID tokens. Not in jwks.json: a verifier of access tokens must not get it.",
+      "kid": "id-1",
+      "seed": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+      "x": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+    },
+    {
+      "about": "Belongs to a stranger. Not in jwks.json.",
+      "kid": "nope",
+      "seed": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk",
+      "x": "_RckOFqgx1tk-3jNYC-h2ZH96_drE8WO1wLqyDXp9hg"
+    }
+  ],
+  "warning": "These private keys are public test data. Never use them for anything else."
+}
