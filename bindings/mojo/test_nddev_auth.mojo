@@ -12,8 +12,10 @@ from nddev_auth import (
     AuthVerifier,
     NDDEV_AUTH_STATUS_INVALID_HANDLE,
     NDDEV_AUTH_STATUS_INVALID_TOKEN,
+    NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE,
     NDDEV_AUTH_STATUS_OK,
     NDDEV_AUTH_V1_ABI_VERSION,
+    build_https_policy,
 )
 
 
@@ -93,4 +95,75 @@ def main() raises:
 
     if count < 300 or refused < 60:
         raise Error("the set is not complete")
-    print("Mojo binding test passed:", count, "tokens,", refused, "bad policies")
+
+    # Verify HTTPS policy builder and open_https validation (non-HTTPS URI and bad PEM rejected).
+    var kinds = List[String]()
+    kinds.append("interactive")
+    kinds.append("service")
+    var built = build_https_policy(
+        issuer="https://issuer.example",
+        audience="https://api.example",
+        jwks_uri="https://issuer.example/jwks.json",
+        allowed_principal_kinds=kinds,
+        tls_ca_pem="-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----\n",
+    )
+    if not built.find('"jwks_uri":"https://issuer.example/jwks.json"'):
+        raise Error("build_https_policy missing jwks_uri")
+    if not built.find("\\nTEST\\n"):
+        raise Error("build_https_policy failed to escape PEM newlines")
+
+    var bad_scheme_opened = True
+    try:
+        var v = AuthVerifier.open_https(
+            lib_path=lib_path,
+            issuer="https://issuer.example",
+            audience="https://api.example",
+            jwks_uri="http://issuer.example/jwks.json",
+            allowed_principal_kinds=kinds,
+        )
+        _ = v.close()
+    except:
+        bad_scheme_opened = False
+    if bad_scheme_opened:
+        raise Error("open_https must reject plain http:// jwks_uri")
+
+    var bad_pem_opened = True
+    try:
+        var v = AuthVerifier.open_https(
+            lib_path=lib_path,
+            issuer="https://issuer.example",
+            audience="https://api.example",
+            jwks_uri="https://127.0.0.1:1/jwks.json",
+            allowed_principal_kinds=kinds,
+            tls_ca_pem="not-a-certificate",
+        )
+        _ = v.close()
+    except:
+        bad_pem_opened = False
+    if bad_pem_opened:
+        raise Error("open_https must reject invalid tls_ca_pem")
+
+    # Valid HTTPS verifier opens cleanly and reports KEYSET_UNAVAILABLE before any JWKS is loaded.
+    var https_v = AuthVerifier.open_https(
+        lib_path=lib_path,
+        issuer="https://issuer.example",
+        audience="https://api.example",
+        jwks_uri="https://127.0.0.1:1/jwks.json",
+        allowed_principal_kinds=kinds,
+    )
+    var cold_res = https_v.verify("not.a.jwt")
+    if cold_res.status != NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE:
+        raise Error(
+            "expected KEYSET_UNAVAILABLE for cold HTTPS verifier, got "
+            + String(cold_res.status)
+        )
+    if https_v.close() != NDDEV_AUTH_STATUS_OK:
+        raise Error("https verifier close failed")
+
+    print(
+        "Mojo binding test passed:",
+        count,
+        "tokens,",
+        refused,
+        "bad policies, HTTPS verifier checks",
+    )
