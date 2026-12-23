@@ -1,27 +1,27 @@
 # Connect from C++23
 
-Verify access tokens locally in C++23 using the header-only RAII wrapper `nddev_auth.hpp` (wrapping `nddev_auth.h` and `libnddev_auth_verify.so.1`: Ed25519 and ML-DSA-44/65 with AWS-LC, TLS 1.3 JWKS refresh, zero OpenSSL).
+Verify access tokens locally in C++23 using the header-only RAII wrapper `oxi_auth_verify.hpp` (wrapping `oxi_auth_verify.h` and `liboxi_auth_verify.so.1`: Ed25519 and ML-DSA-44/65 with AWS-LC, TLS 1.3 JWKS refresh, zero OpenSSL).
 
 ## 1. Install from a release (no Rust or repository sources required)
 
 Download and unpack the release archive for your platform in one command:
 
 ```sh
-curl -fsSL https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases/download/v0.3.0/auth-ffi-v0.3.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz
+curl -fsSL https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v0.4.0/oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz
 ```
 
-Archives for `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin`, and `x86_64-pc-windows-msvc`, along with `SHA256SUMS.txt`, are published on [GitHub Releases](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases).
+Archives for `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin`, and `x86_64-pc-windows-msvc`, along with `SHA256SUMS.txt`, are published on [GitHub Releases](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases).
 
-The unpacked archive already includes `nddev_auth.hpp` right next to `nddev_auth.h`:
+The unpacked archive already includes `oxi_auth_verify.hpp` right next to `oxi_auth_verify.h`:
 
 ```text
-auth-ffi-v0.3.0-x86_64-unknown-linux-gnu/
+oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu/
 ├── include/
-│   ├── nddev_auth.h
-│   └── nddev_auth.hpp
+│   ├── oxi_auth_verify.h
+│   └── oxi_auth_verify.hpp
 └── lib/
-    ├── libnddev_auth_verify.so -> libnddev_auth_verify.so.1
-    └── libnddev_auth_verify.so.1
+    ├── liboxi_auth_verify.so -> liboxi_auth_verify.so.1
+    └── liboxi_auth_verify.so.1
 ```
 
 ## 2. Compile
@@ -29,13 +29,13 @@ auth-ffi-v0.3.0-x86_64-unknown-linux-gnu/
 Compile the example service ([`examples/cpp23/protected_service.cpp`](../examples/cpp23/protected_service.cpp)) using only `-I"$DIST_DIR/include"` from the unpacked release archive:
 
 ```sh
-DIST_DIR="$PWD/auth-ffi-v0.3.0-x86_64-unknown-linux-gnu"
+DIST_DIR="$PWD/oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu"
 
 g++ -std=c++23 -Wall -Wextra -Werror -O2 \
   -I"$DIST_DIR/include" \
   examples/cpp23/protected_service.cpp \
   -o protected_service \
-  -L"$DIST_DIR/lib" -lnddev_auth_verify -Wl,-rpath,"$DIST_DIR/lib" -lpthread
+  -L"$DIST_DIR/lib" -loxi_auth_verify -Wl,-rpath,"$DIST_DIR/lib" -lpthread
 ```
 
 Or use the Makefile:
@@ -50,7 +50,7 @@ Verify that the binary has zero OpenSSL dependencies:
 readelf -d ./protected_service | grep NEEDED
 ```
 
-On Linux, only `libnddev_auth_verify.so.1`, `libstdc++.so.6`, `libgcc_s.so.1`, and `libc.so.6` are listed (no `libssl` or `libcrypto`).
+On Linux, only `liboxi_auth_verify.so.1`, `libstdc++.so.6`, `libgcc_s.so.1`, and `libc.so.6` are listed (no `libssl` or `libcrypto`).
 
 ## 3. Run the protected service
 
@@ -118,7 +118,7 @@ curl -sS -H "Authorization: Bearer $ROTATED_ACCESS_TOKEN" http://127.0.0.1:8080/
 # {"sub":"...","tenant_id":"...","place_id":"...","principal_kind":"interactive"}
 ```
 
-When `Verifier::verify_with_reason` returns `Failure` with `NDDEV_AUTH_REASON_KEY_UNKNOWN`, the service triggers an asynchronous TLS 1.3 JWKS refresh via `Verifier::refresh()` and re-verifies once the updated keyset is loaded.
+When `Verifier::verify_with_reason` returns `Failure` with `OXI_AUTH_VERIFY_REASON_KEY_UNKNOWN`, the service triggers an asynchronous TLS 1.3 JWKS refresh via `Verifier::refresh()` and re-verifies once the updated keyset is loaded.
 
 ### Self-contained end-to-end check
 
@@ -131,6 +131,6 @@ make -C examples/cpp23 DIST_DIR="$DIST_DIR" test
 ## Notes
 
 - Log `failure.reason_name()` only on the server; never send refusal reasons to the caller.
-- `nddev::auth::v1::Verifier` is move-only RAII and closes its handle cleanly on destruction or `close()`.
+- `oxi::auth::verify::Verifier` is move-only RAII and closes its handle cleanly on destruction or `close()`.
 - If keys cannot be loaded or have passed their hard TTL (`Status::KeysetUnavailable`), return HTTP `503`, not `401`.
 - See [`docs/access-token.md`](access-token.md) for the full access-token contract.

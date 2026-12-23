@@ -1,51 +1,51 @@
 # Connecting a Dart Service
 
-This guide shows how to add [`nddev_auth`](../bindings/dart) to a Dart server or CLI tool without compiling Rust, run the example protected service in [`examples/dart/`](../examples/dart), handle hot JWKS key rotation, and check live session revocation.
+This guide shows how to add [`oxi_auth_verify`](../bindings/dart) to a Dart server or CLI tool without compiling Rust, run the example protected service in [`examples/dart/`](../examples/dart), handle hot JWKS key rotation, and check live session revocation.
 
-`nddev_auth` is for servers and tools. Mobile and browser apps should not verify access tokens themselves.
+`oxi_auth_verify` is for servers and tools. Mobile and browser apps should not verify access tokens themselves.
 
 ## 1. Install the package (one command)
 
-Requires Dart SDK 3.11 or newer. Add `nddev_auth` directly from a release tag (`v0.3.0` or later `v0.3.x`):
+Requires Dart SDK 3.11 or newer. Add `oxi_auth_verify` directly from a release tag (`v0.4.0` or later `v0.4.x`):
 
 ```sh
-dart pub add 'nddev_auth@{git:{url: https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi, ref: v0.3.0, path: bindings/dart}}'
+dart pub add 'oxi_auth_verify@{git:{url: https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify, ref: v0.4.0, path: bindings/dart}}'
 ```
 
 This adds the following entry to `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  nddev_auth:
+  oxi_auth_verify:
     git:
-      url: https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi
-      ref: v0.3.0
+      url: https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify
+      ref: v0.4.0
       path: bindings/dart
 ```
 
 ## 2. Install the native library
 
-The Dart package loads the prebuilt C library from [auth-ffi Releases](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases) (0.3.0 or later):
+The Dart package loads the prebuilt C library from [oxi-auth-verify Releases](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases) (0.4.0 or later):
 
 | Platform | Release archive | Shared library file |
 | --- | --- | --- |
-| Linux x86_64 | `auth-ffi-v0.3.0-x86_64-unknown-linux-gnu.tar.gz` | `lib/libnddev_auth_verify.so.1` |
-| Linux ARM64 | `auth-ffi-v0.3.0-aarch64-unknown-linux-gnu.tar.gz` | `lib/libnddev_auth_verify.so.1` |
-| macOS Apple silicon | `auth-ffi-v0.3.0-aarch64-apple-darwin.tar.gz` | `lib/libnddev_auth_verify.1.dylib` |
-| Windows x86_64 | `auth-ffi-v0.3.0-x86_64-pc-windows-msvc.zip` | `lib/nddev_auth_verify.dll` |
+| Linux x86_64 | `oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu.tar.gz` | `lib/liboxi_auth_verify.so.1` |
+| Linux ARM64 | `oxi-auth-verify-v0.4.0-aarch64-unknown-linux-gnu.tar.gz` | `lib/liboxi_auth_verify.so.1` |
+| macOS Apple silicon | `oxi-auth-verify-v0.4.0-aarch64-apple-darwin.tar.gz` | `lib/liboxi_auth_verify.1.dylib` |
+| Windows x86_64 | `oxi-auth-verify-v0.4.0-x86_64-pc-windows-msvc.zip` | `lib/oxi_auth_verify.dll` |
 
 Example on Linux x86_64:
 
 ```sh
-curl -fsSLO https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases/download/v0.3.0/auth-ffi-v0.3.0-x86_64-unknown-linux-gnu.tar.gz
-tar -xzf auth-ffi-v0.3.0-x86_64-unknown-linux-gnu.tar.gz
-export NDDEV_AUTH_VERIFY_LIB="$PWD/auth-ffi-v0.3.0-x86_64-unknown-linux-gnu/lib/libnddev_auth_verify.so.1"
+curl -fsSLO https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v0.4.0/oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu.tar.gz
+tar -xzf oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu.tar.gz
+export OXI_AUTH_VERIFY_LIB="$PWD/oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu/lib/liboxi_auth_verify.so.1"
 ```
 
-When `libraryPath` is omitted from `AuthVerifier.open(policy)`, `nddev_auth` locates the shared library in this order:
+When `libraryPath` is omitted from `AuthVerifier.open(policy)`, `oxi_auth_verify` locates the shared library in this order:
 
 1. Explicit `libraryPath:` argument, if passed.
-2. `NDDEV_AUTH_VERIFY_LIB` environment variable, if set and non-empty.
+2. `OXI_AUTH_VERIFY_LIB` environment variable, if set and non-empty.
 3. Next to the running executable or script (`<dir>/<lib>`, `<dir>/lib/<lib>`, or `<dir>/../lib/<lib>`).
 4. The platform library file name via the OS dynamic loader (`LD_LIBRARY_PATH`, `DYLD_LIBRARY_PATH`, `PATH`, or system library directories).
 
@@ -57,7 +57,7 @@ Open one `AuthVerifier` per isolate and keep it for the lifetime of the server. 
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:nddev_auth/nddev_auth.dart';
+import 'package:oxi_auth_verify/oxi_auth_verify.dart';
 
 final caPem = switch (Platform.environment['AUTH_CA_CERT']) {
   final path? when path.isNotEmpty => File(path).readAsStringSync(),
@@ -91,7 +91,7 @@ See the [policy reference](../README.md#policy) for optional tenant, place, cloc
 | `AUTH_JWKS_URL` | Yes | HTTPS TLS 1.3 URL of the access-token JWKS endpoint |
 | `AUTH_CA_CERT` | No | Path to a PEM root CA bundle for HTTPS requests (`jwks_uri` and `AUTH_ME_URL`) |
 | `AUTH_ME_URL` | No | Optional `GET` endpoint (e.g. `https://.../v1/auth/me`) checked with the caller's Bearer token to enforce live session revocation |
-| `NDDEV_AUTH_VERIFY_LIB` | No | Path to `libnddev_auth_verify.*` if not placed next to the binary or on the system library path |
+| `OXI_AUTH_VERIFY_LIB` | No | Path to `liboxi_auth_verify.*` if not placed next to the binary or on the system library path |
 
 ### Starting the service
 
@@ -105,7 +105,7 @@ AUTH_AUDIENCE="https://api.example.test" \
 AUTH_JWKS_URL="https://127.0.0.1:8443/v1/auth/.well-known/jwks.json" \
 AUTH_CA_CERT="/path/to/ca.pem" \
 AUTH_ME_URL="https://127.0.0.1:8443/v1/auth/me" \
-NDDEV_AUTH_VERIFY_LIB="/path/to/libnddev_auth_verify.so.1" \
+OXI_AUTH_VERIFY_LIB="/path/to/liboxi_auth_verify.so.1" \
 dart run bin/protected_service.dart
 ```
 
@@ -114,7 +114,7 @@ To compile a standalone native binary and place the library beside it:
 ```sh
 cd examples/dart
 dart compile exe bin/protected_service.dart -o build/protected_service
-cp /path/to/libnddev_auth_verify.so.1 build/
+cp /path/to/liboxi_auth_verify.so.1 build/
 ```
 
 ### Endpoints
@@ -133,7 +133,7 @@ cp /path/to/libnddev_auth_verify.so.1 build/
 
 ## 5. Hot key rotation (without restart)
 
-`auth-ffi` keeps the active JWKS in a lock-free atomic snapshot updated by a single background TLS 1.3 thread:
+`oxi-auth-verify` keeps the active JWKS in a lock-free atomic snapshot updated by a single background TLS 1.3 thread:
 
 - `verifier.verify(token)` never blocks on network I/O (~0.05 ms per call).
 - The background thread periodically refreshes the JWKS with `ETag` / `If-None-Match` (`304 Not Modified`), enforces monotonic `generation` updates, never follows redirects, and keeps the last valid key set if a fetch fails (until `jwks_hard_ttl_secs`).

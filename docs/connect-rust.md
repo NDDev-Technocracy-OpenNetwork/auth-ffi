@@ -1,25 +1,25 @@
 # Connecting a Rust Service
 
-Use `nddev-auth-verifier` to verify access tokens in a Rust service without a database, cache server, or auth-server SDK. It checks the whole [access token contract](access-token.md) — `EdDSA`/`Ed25519`, post-quantum `ML-DSA-44` and `ML-DSA-65` (RFC 9964) from a mixed JWKS, and `cnf.jkt` DPoP binding — and downloads public keys over strict TLS 1.3 with hybrid post-quantum key exchange (`X25519MLKEM768`) backed by AWS-LC (no OpenSSL).
+Use `oxi-auth-verify` to verify access tokens in a Rust service without a database, cache server, or auth-server SDK. It checks the whole [access token contract](access-token.md) — `EdDSA`/`Ed25519`, post-quantum `ML-DSA-44` and `ML-DSA-65` (RFC 9964) from a mixed JWKS, and `cnf.jkt` DPoP binding — and downloads public keys over strict TLS 1.3 with hybrid post-quantum key exchange (`X25519MLKEM768`) backed by AWS-LC (no OpenSSL).
 
-If you only want offline verification with your own key transport and zero network dependencies, use `nddev-auth-verifier-core` directly.
+If you only want offline verification with your own key transport and zero network dependencies, use `oxi-auth-verify-core` directly.
 
 ## Installation
 
-Neither crate is published on crates.io. Depend on a release tag directly, or download `nddev-auth-verifier-*.crate` and `nddev-auth-verifier-core-*.crate` from [GitHub Releases](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases) and verify their hashes against `SHA256SUMS.txt`.
+Neither crate is published on crates.io. Depend on a release tag directly, or download `oxi-auth-verify-*.crate` and `oxi-auth-verify-core-*.crate` from [GitHub Releases](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases) and verify their hashes against `SHA256SUMS.txt`.
 
 With Axum support:
 
 ```toml
 [dependencies]
-nddev-auth-verifier = { git = "https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi", tag = "v0.3.0", features = ["axum"] }
+oxi-auth-verify = { git = "https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify", tag = "v0.4.0", features = ["axum"] }
 ```
 
 Without Axum (any async runtime on Tokio):
 
 ```toml
 [dependencies]
-nddev-auth-verifier = { git = "https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi", tag = "v0.3.0" }
+oxi-auth-verify = { git = "https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify", tag = "v0.4.0" }
 ```
 
 ## `TokenVerifier`
@@ -27,7 +27,7 @@ nddev-auth-verifier = { git = "https://github.com/NDDev-Technocracy-OpenNetwork/
 Build one `AccessPolicy` and one `TokenVerifier` at startup. Clones of `TokenVerifier` share the same cached key set and background loader.
 
 ```rust
-use nddev_auth_verifier::{AccessPolicy, PrincipalKind, TokenVerifier, VerifyError};
+use oxi_auth_verify::{AccessPolicy, PrincipalKind, TokenVerifier, VerifyError};
 
 let policy = AccessPolicy::new(
     "https://issuer.example",
@@ -91,7 +91,7 @@ use std::sync::Arc;
 use axum::extract::FromRef;
 use axum::routing::get;
 use axum::{Json, Router};
-use nddev_auth_verifier::{AccessPolicy, LocalJwksPrincipal, PrincipalKind, TokenVerifier};
+use oxi_auth_verify::{AccessPolicy, LocalJwksPrincipal, PrincipalKind, TokenVerifier};
 
 struct AppState {
     tokens: TokenVerifier,

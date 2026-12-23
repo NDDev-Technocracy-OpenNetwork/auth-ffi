@@ -1,27 +1,27 @@
 # Connect from C23
 
-Verify access tokens locally in C23 using `nddev_auth.h` and `libnddev_auth_verify.so.1` (Ed25519 and ML-DSA-44/65 with AWS-LC, TLS 1.3 JWKS refresh, zero OpenSSL).
+Verify access tokens locally in C23 using `oxi_auth_verify.h` and `liboxi_auth_verify.so.1` (Ed25519 and ML-DSA-44/65 with AWS-LC, TLS 1.3 JWKS refresh, zero OpenSSL).
 
 ## 1. Install from a release (no Rust required)
 
 Download and unpack the release archive for your platform in one command:
 
 ```sh
-curl -fsSL https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases/download/v0.3.0/auth-ffi-v0.3.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz
+curl -fsSL https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v0.4.0/oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz
 ```
 
-Archives for `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin`, and `x86_64-pc-windows-msvc`, along with `SHA256SUMS.txt`, are published on [GitHub Releases](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases).
+Archives for `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin`, and `x86_64-pc-windows-msvc`, along with `SHA256SUMS.txt`, are published on [GitHub Releases](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases).
 
 The unpacked directory contains both C23 and C++23 headers alongside the shared library:
 
 ```text
-auth-ffi-v0.3.0-x86_64-unknown-linux-gnu/
+oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu/
 ├── include/
-│   ├── nddev_auth.h
-│   └── nddev_auth.hpp
+│   ├── oxi_auth_verify.h
+│   └── oxi_auth_verify.hpp
 └── lib/
-    ├── libnddev_auth_verify.so -> libnddev_auth_verify.so.1
-    └── libnddev_auth_verify.so.1
+    ├── liboxi_auth_verify.so -> liboxi_auth_verify.so.1
+    └── liboxi_auth_verify.so.1
 ```
 
 ## 2. Compile
@@ -29,13 +29,13 @@ auth-ffi-v0.3.0-x86_64-unknown-linux-gnu/
 Compile the example service ([`examples/c23/protected_service.c`](../examples/c23/protected_service.c)) directly against the unpacked archive:
 
 ```sh
-DIST_DIR="$PWD/auth-ffi-v0.3.0-x86_64-unknown-linux-gnu"
+DIST_DIR="$PWD/oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu"
 
 gcc -std=c23 -Wall -Wextra -Werror -pedantic -O2 \
   -I"$DIST_DIR/include" \
   examples/c23/protected_service.c \
   -o protected_service \
-  -L"$DIST_DIR/lib" -lnddev_auth_verify -Wl,-rpath,"$DIST_DIR/lib" -lpthread
+  -L"$DIST_DIR/lib" -loxi_auth_verify -Wl,-rpath,"$DIST_DIR/lib" -lpthread
 ```
 
 Or use the Makefile:
@@ -50,7 +50,7 @@ Verify that the resulting binary has zero OpenSSL dependencies:
 readelf -d ./protected_service | grep NEEDED
 ```
 
-On Linux, only `libnddev_auth_verify.so.1` and `libc.so.6` are listed (no `libssl` or `libcrypto`).
+On Linux, only `liboxi_auth_verify.so.1` and `libc.so.6` are listed (no `libssl` or `libcrypto`).
 
 ## 3. Run the protected service
 
@@ -118,7 +118,7 @@ curl -sS -H "Authorization: Bearer $ROTATED_ACCESS_TOKEN" http://127.0.0.1:8080/
 # {"sub":"...","tenant_id":"...","place_id":"...","principal_kind":"interactive"}
 ```
 
-When `nddev_auth_v1_verify_with_reason` reports `NDDEV_AUTH_REASON_KEY_UNKNOWN`, the service requests an asynchronous TLS 1.3 JWKS refresh via `nddev_auth_v1_refresh` and re-verifies once the updated keyset is loaded.
+When `oxi_auth_verify_v1_verify_with_reason` reports `OXI_AUTH_VERIFY_REASON_KEY_UNKNOWN`, the service requests an asynchronous TLS 1.3 JWKS refresh via `oxi_auth_verify_v1_refresh` and re-verifies once the updated keyset is loaded.
 
 ### Self-contained end-to-end check
 
@@ -130,6 +130,6 @@ make -C examples/c23 DIST_DIR="$DIST_DIR" test
 
 ## Notes
 
-- Log `nddev_auth_v1_reason_name(reason)` only on the server; never send refusal reasons to the caller.
-- If keys cannot be loaded or have passed their hard TTL (`NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE`), return HTTP `503`, not `401`.
+- Log `oxi_auth_verify_v1_reason_name(reason)` only on the server; never send refusal reasons to the caller.
+- If keys cannot be loaded or have passed their hard TTL (`OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE`), return HTTP `503`, not `401`.
 - See [`docs/access-token.md`](access-token.md) for the full access-token contract.

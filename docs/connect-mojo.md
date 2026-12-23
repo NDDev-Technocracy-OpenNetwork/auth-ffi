@@ -1,6 +1,6 @@
 # Connect a Mojo service
 
-Verify access tokens in **Mojo 1.3** using `nddev_auth.mojo` and the native C ABI shared library (`libnddev_auth_verify.so.1`). Keys are fetched over **TLS 1.3 only** with rustls and AWS-LC (`X25519MLKEM768`), with zero OpenSSL dependency and zero source checkout required.
+Verify access tokens in **Mojo 1.3** using `oxi_auth_verify.mojo` and the native C ABI shared library (`liboxi_auth_verify.so.1`). Keys are fetched over **TLS 1.3 only** with rustls and AWS-LC (`X25519MLKEM768`), with zero OpenSSL dependency and zero source checkout required.
 
 ## 1. Install Mojo and the release archive
 
@@ -11,28 +11,28 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install mojo-compiler==1.3.0
 ```
 
-Download and unpack the release archive in one command (replace `VERSION` with the release tag you want; verify against `SHA256SUMS.txt` from the same [release](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases)):
+Download and unpack the release archive in one command (replace `VERSION` with the release tag you want; verify against `SHA256SUMS.txt` from the same [release](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases)):
 
 ```sh
-VERSION=v0.3.1 && mkdir -p auth-ffi && curl -fsSL "https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases/download/${VERSION}/auth-ffi-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" | tar -xz --strip-components=1 -C auth-ffi
+VERSION=v0.4.0 && mkdir -p oxi-auth-verify && curl -fsSL "https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/${VERSION}/oxi-auth-verify-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" | tar -xz --strip-components=1 -C oxi-auth-verify
 ```
 
-The extracted `auth-ffi/` directory contains everything needed without cloning the repository or installing Rust:
+The extracted `oxi-auth-verify/` directory contains everything needed without cloning the repository or installing Rust:
 
-- `auth-ffi/mojo/nddev_auth.mojo` — Mojo 1.3 binding module
-- `auth-ffi/lib/libnddev_auth_verify.so.1` — native verifier shared library
-- `auth-ffi/include/nddev_auth.h` — C23 ABI header
+- `oxi-auth-verify/mojo/oxi_auth_verify.mojo` — Mojo 1.3 binding module
+- `oxi-auth-verify/lib/liboxi_auth_verify.so.1` — native verifier shared library
+- `oxi-auth-verify/include/oxi_auth_verify.h` — C23 ABI header
 
-## 2. Import `nddev_auth` and open an HTTPS verifier
+## 2. Import `oxi_auth_verify` and open an HTTPS verifier
 
-Pass `-I auth-ffi/mojo` to `mojo run` or `mojo build` so your project imports `nddev_auth` directly from the extracted archive:
+Pass `-I oxi-auth-verify/mojo` to `mojo run` or `mojo build` so your project imports `oxi_auth_verify` directly from the extracted archive:
 
 ```mojo
-from nddev_auth import (
+from oxi_auth_verify import (
     AuthVerifier,
-    NDDEV_AUTH_STATUS_INVALID_TOKEN,
-    NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE,
-    NDDEV_AUTH_STATUS_OK,
+    OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN,
+    OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE,
+    OXI_AUTH_VERIFY_STATUS_OK,
 )
 
 
@@ -42,7 +42,7 @@ def main() raises:
     kinds.append("service")
 
     var verifier = AuthVerifier.open_https(
-        lib_path="auth-ffi/lib/libnddev_auth_verify.so.1",
+        lib_path="oxi-auth-verify/lib/liboxi_auth_verify.so.1",
         issuer="https://issuer.example",
         audience="https://api.example",
         jwks_uri="https://issuer.example/v1/auth/.well-known/jwks.json",
@@ -52,13 +52,13 @@ def main() raises:
     )
 
     var result = verifier.verify(token)
-    if result.status == NDDEV_AUTH_STATUS_OK:
+    if result.status == OXI_AUTH_VERIFY_STATUS_OK:
         # `result.claims_utf8` is schema_version 3 JSON (sub, tenant_id, place_id, principal_kind, ...).
         print(result.claims_utf8)
-    elif result.status == NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE:
+    elif result.status == OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE:
         # No usable keys yet (or hard TTL elapsed): return HTTP 503, not 401.
         print("503 keyset_unavailable")
-    elif result.status == NDDEV_AUTH_STATUS_INVALID_TOKEN:
+    elif result.status == OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN:
         # Log `result.reason` internally; NEVER return it to the caller.
         print("401 invalid_token (log reason:", result.reason, ")")
 
@@ -69,7 +69,7 @@ You can also open a verifier with a full custom policy JSON string via `AuthVeri
 
 ## 3. Run the protected service example
 
-[`examples/mojo/protected_service.mojo`](../examples/mojo/protected_service.mojo) is a minimal pure-Mojo HTTP service (zero Python runtime dependency; works with both `mojo run` and `mojo build`, and uses `curl` only when `AUTH_ME_URL` is set) that imports `nddev_auth` from the staged archive directory and exposes:
+[`examples/mojo/protected_service.mojo`](../examples/mojo/protected_service.mojo) is a minimal pure-Mojo HTTP service (zero Python runtime dependency; works with both `mojo run` and `mojo build`, and uses `curl` only when `AUTH_ME_URL` is set) that imports `oxi_auth_verify` from the staged archive directory and exposes:
 
 - `GET /healthz` -> `200 OK`, body `ok`
 - `GET /protected` (`Authorization: Bearer <token>`) ->
@@ -86,7 +86,7 @@ You can also open a verifier with a full custom policy JSON string via `AuthVeri
 | `AUTH_JWKS_URL` | Yes | HTTPS TLS 1.3 URL of the access-token JWKS |
 | `AUTH_CA_CERT` | No | Path to a trusted root CA PEM file (used for both `AUTH_JWKS_URL` and `AUTH_ME_URL`) |
 | `AUTH_ME_URL` | No | Optional `GET` endpoint checked with `Authorization: Bearer <token>` after local verification to enforce live session revocation |
-| `NDDEV_AUTH_LIBRARY` | No | Explicit path to `libnddev_auth_verify.so.1` (auto-detected from `./lib/`, `./dist/lib/`, or system library paths when unset) |
+| `OXI_AUTH_VERIFY_LIB` | No | Explicit path to `liboxi_auth_verify.so.1` (auto-detected from `./lib/`, `./dist/lib/`, or system library paths when unset) |
 
 ### Launch against an extracted release archive
 
@@ -97,8 +97,8 @@ AUTH_AUDIENCE="https://api.example" \
 AUTH_JWKS_URL="https://issuer.example/v1/auth/.well-known/jwks.json" \
 AUTH_CA_CERT="/path/to/ca.pem" \
 AUTH_ME_URL="https://issuer.example/v1/auth/me" \
-NDDEV_AUTH_LIBRARY="$PWD/auth-ffi/lib/libnddev_auth_verify.so.1" \
-mojo run -I "$PWD/auth-ffi/mojo" examples/mojo/protected_service.mojo
+OXI_AUTH_VERIFY_LIB="$PWD/oxi-auth-verify/lib/liboxi_auth_verify.so.1" \
+mojo run -I "$PWD/oxi-auth-verify/mojo" examples/mojo/protected_service.mojo
 ```
 
 Check health and a protected call:
@@ -108,7 +108,7 @@ curl -fsS http://127.0.0.1:8080/healthz
 curl -fsS -H "Authorization: Bearer ${ACCESS_TOKEN}" http://127.0.0.1:8080/protected
 ```
 
-From a source checkout with a staged `dist/` (`cargo build --release -p nddev-auth-ffi && ./scripts/stage-artifacts.sh release dist`), you can run the full self-contained TLS 1.3 end-to-end test suite (JWKS fetch, bad tokens, hot key rotation, revocation, and local-only mode):
+From a source checkout with a staged `dist/` (`cargo build --release -p oxi-auth-ffi && ./scripts/stage-artifacts.sh release dist`), you can run the full self-contained TLS 1.3 end-to-end test suite (JWKS fetch, bad tokens, hot key rotation, revocation, and local-only mode):
 
 ```sh
 make -C examples/mojo test
@@ -116,7 +116,7 @@ make -C examples/mojo test
 
 ## 4. Key rotation without restarting
 
-`libnddev_auth_verify` keeps the active JWKS in an immutable in-memory snapshot and refreshes it on a background thread over TLS 1.3:
+`liboxi_auth_verify` keeps the active JWKS in an immutable in-memory snapshot and refreshes it on a background thread over TLS 1.3:
 
 - **Periodic refresh:** refreshes every `jwks_refresh_interval_secs` (default 300s) using `If-None-Match` / `ETag` (`304 Not Modified`) and enforces monotonic `generation` checks (`S8`).
 - **Unknown `kid` refresh:** when a token arrives with a newly rotated `kid` (`reason == "key_unknown"`), `verify()` schedules a rate-limited background JWKS fetch (`unknown_kid_refresh_cooldown_secs`, default and minimum 30s).

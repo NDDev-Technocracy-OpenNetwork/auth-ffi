@@ -1,56 +1,56 @@
-# Connecting R services with `nddevauth`
+# Connecting R services with `oxiauthverify`
 
 Verify `at+jwt` access tokens (Ed25519 and ML-DSA-44/65) locally in R without OpenSSL and without cloning this repository or installing a Rust toolchain.
 
-CI tests `nddevauth` on Linux x86_64 (`ubuntu-24.04`) with **R 4.6.2**. You need R 4.x, GNU make, and a C compiler (`gcc`) to compile the small `.Call` shim when installing the source tarball.
+CI tests `oxiauthverify` on Linux x86_64 (`ubuntu-24.04`) with **R 4.6.2**. You need R 4.x, GNU make, and a C compiler (`gcc`) to compile the small `.Call` shim when installing the source tarball.
 
 ## 1. Install in one command from a GitHub Release
 
 Each release publishes:
 
-- `auth-ffi-v<version>-<target>.tar.gz` — the compiled `libnddev_auth_verify` shared library and `include/nddev_auth.h`
-- `nddevauth_<version>.tar.gz` — the R source package built with `R CMD build`
+- `oxi-auth-verify-v<version>-<target>.tar.gz` — the compiled `liboxi_auth_verify` shared library and `include/oxi_auth_verify.h`
+- `oxiauthverify_<version>.tar.gz` — the R source package built with `R CMD build`
 - `SHA256SUMS.txt` — SHA-256 checksums for every release asset
 
-Download the C library archive and R tarball for your release (example for `v0.3.0` on Linux x86_64), verify their checksums, unpack the C library to a permanent directory, and install `nddevauth`:
+Download the C library archive and R tarball for your release (example for `v0.4.0` on Linux x86_64), verify their checksums, unpack the C library to a permanent directory, and install `oxiauthverify`:
 
 ```sh
-VERSION=0.3.0
-RELEASE="https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases/download/v${VERSION}"
+VERSION=0.4.0
+RELEASE="https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v${VERSION}"
 
-curl -fsSLO "${RELEASE}/auth-ffi-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz"
-curl -fsSLO "${RELEASE}/nddevauth_${VERSION}.tar.gz"
+curl -fsSLO "${RELEASE}/oxi-auth-verify-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+curl -fsSLO "${RELEASE}/oxiauthverify_${VERSION}.tar.gz"
 curl -fsSLO "${RELEASE}/SHA256SUMS.txt"
-grep -E "auth-ffi-v${VERSION}-x86_64-unknown-linux-gnu\.tar\.gz|nddevauth_${VERSION}\.tar\.gz" SHA256SUMS.txt | sha256sum --check
+grep -E "oxi-auth-verify-v${VERSION}-x86_64-unknown-linux-gnu\.tar\.gz|oxiauthverify_${VERSION}\.tar\.gz" SHA256SUMS.txt | sha256sum --check
 
-sudo mkdir -p /opt/auth-ffi
-sudo tar -xzf "auth-ffi-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz" --strip-components=1 -C /opt/auth-ffi
+sudo mkdir -p /opt/oxi-auth-verify
+sudo tar -xzf "oxi-auth-verify-v${VERSION}-x86_64-unknown-linux-gnu.tar.gz" --strip-components=1 -C /opt/oxi-auth-verify
 
-NDDEV_AUTH_PREFIX=/opt/auth-ffi R CMD INSTALL "nddevauth_${VERSION}.tar.gz"
+OXI_AUTH_VERIFY_PREFIX=/opt/oxi-auth-verify R CMD INSTALL "oxiauthverify_${VERSION}.tar.gz"
 ```
 
-Keep `/opt/auth-ffi` in place: `bindings/r/src/Makevars` embeds an absolute `rpath` pointing to `${NDDEV_AUTH_PREFIX}/lib` so `library(nddevauth)` loads `libnddev_auth_verify.so.1` from that location without changing `LD_LIBRARY_PATH`.
+Keep `/opt/oxi-auth-verify` in place: `bindings/r/src/Makevars` embeds an absolute `rpath` pointing to `${OXI_AUTH_VERIFY_PREFIX}/lib` so `library(oxiauthverify)` loads `liboxi_auth_verify.so.1` from that location without changing `LD_LIBRARY_PATH`.
 
 Confirm the installation:
 
 ```sh
-Rscript -e 'stopifnot(nddevauth::nddev_auth_abi_version() == 65538L); cat("nddevauth OK\n")'
+Rscript -e 'stopifnot(oxiauthverify::oxi_auth_verify_abi_version() == 65538L); cat("oxiauthverify OK\n")'
 ```
 
 ## 2. Load the package and verify tokens
 
-`nddevauth` exposes five functions matching the C ABI in [`include/nddev_auth.h`](../include/nddev_auth.h):
+`oxiauthverify` exposes five functions matching the C ABI in [`include/oxi_auth_verify.h`](../include/oxi_auth_verify.h):
 
 | Function | Purpose |
 | --- | --- |
-| `nddev_auth_abi_version()` | Returns the library ABI version (`65538L` for 1.2). |
-| `nddev_auth_open(policy)` | Opens a verifier handle from UTF-8 policy JSON (`character(1)` or `raw`). |
-| `nddev_auth_verify(handle, jwt)` | Locally checks a token without network I/O. Returns `list(status, claims, reason)`. |
-| `nddev_auth_refresh(handle)` | Enqueues a non-blocking, coalesced background JWKS refresh. |
-| `nddev_auth_close(handle)` | Closes the handle and drains background refresh tasks. |
+| `oxi_auth_verify_abi_version()` | Returns the library ABI version (`65538L` for 1.2). |
+| `oxi_auth_verify_open(policy)` | Opens a verifier handle from UTF-8 policy JSON (`character(1)` or `raw`). |
+| `oxi_auth_verify_verify(handle, jwt)` | Locally checks a token without network I/O. Returns `list(status, claims, reason)`. |
+| `oxi_auth_verify_refresh(handle)` | Enqueues a non-blocking, coalesced background JWKS refresh. |
+| `oxi_auth_verify_close(handle)` | Closes the handle and drains background refresh tasks. |
 
 ```r
-library(nddevauth)
+library(oxiauthverify)
 
 policy <- paste0(
   '{',
@@ -61,10 +61,10 @@ policy <- paste0(
   '}'
 )
 
-verifier <- nddev_auth_open(policy)
-on.exit(nddev_auth_close(verifier), add = TRUE)
+verifier <- oxi_auth_verify_open(policy)
+on.exit(oxi_auth_verify_close(verifier), add = TRUE)
 
-res <- nddev_auth_verify(verifier, token)
+res <- oxi_auth_verify_verify(verifier, token)
 if (res$status == 0L) {
   claims_json <- rawToChar(res$claims)
   # Use sub, tenant_id, place_id, principal_kind from claims_json.
@@ -107,7 +107,7 @@ When the JWKS endpoint uses a private test root CA, pass its PEM contents in the
 
 ### Starting the service
 
-With `nddevauth` installed in your R library:
+With `oxiauthverify` installed in your R library:
 
 ```sh
 PORT=8080 \
@@ -122,7 +122,7 @@ Rscript examples/r/protected_service.R
 Or from a local checkout after staging `dist/`:
 
 ```sh
-cargo build --release -p nddev-auth-ffi --locked
+cargo build --release -p oxi-auth-ffi --locked
 ./scripts/stage-artifacts.sh release dist
 make -C examples/r test
 ```
@@ -136,12 +136,12 @@ curl -fsS -H "Authorization: Bearer ${ACCESS_TOKEN}" http://127.0.0.1:8080/prote
 
 ## 4. Key rotation without restart
 
-`libnddev_auth_verify` maintains an atomic in-memory JWKS snapshot and refreshes it in a single library-owned background thread:
+`liboxi_auth_verify` maintains an atomic in-memory JWKS snapshot and refreshes it in a single library-owned background thread:
 
 - Conditional requests (`If-None-Match` / `ETag`) avoid re-parsing unchanged key sets (`304 Not Modified`).
 - Monotonic `generation` checks prevent stale or conflicting JWKS snapshots from replacing a newer key set.
-- When a token arrives with an unknown `kid` (for example after rotating signing keys with `SIGHUP`), `nddev_auth_verify()` returns `status = 4L` with `reason = "key_unknown"` and schedules a background refresh.
-- [`examples/r/protected_service.R`](../examples/r/protected_service.R) handles `"key_unknown"` by triggering a rate-limited `nddev_auth_refresh(verifier)` and retrying briefly, so requests signed by a newly rotated key succeed without restarting the R process while still bounding refresh traffic against unknown-`kid` floods.
+- When a token arrives with an unknown `kid` (for example after rotating signing keys with `SIGHUP`), `oxi_auth_verify_verify()` returns `status = 4L` with `reason = "key_unknown"` and schedules a background refresh.
+- [`examples/r/protected_service.R`](../examples/r/protected_service.R) handles `"key_unknown"` by triggering a rate-limited `oxi_auth_verify_refresh(verifier)` and retrying briefly, so requests signed by a newly rotated key succeed without restarting the R process while still bounding refresh traffic against unknown-`kid` floods.
 
 ## 5. Checking live session revocation
 
