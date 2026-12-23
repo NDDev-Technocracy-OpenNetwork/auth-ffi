@@ -157,4 +157,305 @@ void main() {
     expect(AuthLibrary.defaultPath, contains('nddev_auth_verify'));
     expect(Platform.operatingSystem, isIn(['linux', 'macos', 'windows']));
   });
+
+  test(
+    'resolves library path from explicit argument, env var, or adjacent file',
+    () {
+      final sep = Platform.pathSeparator;
+      final libName = AuthLibrary.defaultPath;
+      final binDir = Directory('${sep}opt${sep}app${sep}bin');
+      final direct = '${binDir.path}$sep$libName';
+      final subLib = '${binDir.path}${sep}lib$sep$libName';
+      final siblingLib = '${binDir.parent.path}${sep}lib$sep$libName';
+
+      expect(
+        AuthLibrary.resolvePath(
+          libraryPath: '/explicit/lib.so',
+          environment: {AuthLibrary.libraryEnvVar: '/env/lib.so'},
+          searchDirectories: [binDir],
+          fileExists: (_) => true,
+        ),
+        '/explicit/lib.so',
+      );
+      expect(
+        AuthLibrary.resolvePath(
+          environment: {AuthLibrary.libraryEnvVar: '/env/lib.so'},
+          searchDirectories: [binDir],
+          fileExists: (_) => true,
+        ),
+        '/env/lib.so',
+      );
+      expect(
+        AuthLibrary.resolvePath(
+          environment: {AuthLibrary.libraryEnvVar: ''},
+          searchDirectories: [binDir],
+          fileExists: (path) => path == direct,
+        ),
+        direct,
+      );
+      expect(
+        AuthLibrary.resolvePath(
+          environment: const {},
+          searchDirectories: [binDir],
+          fileExists: (path) => path == subLib,
+        ),
+        subLib,
+      );
+      expect(
+        AuthLibrary.resolvePath(
+          environment: const {},
+          searchDirectories: [binDir],
+          fileExists: (path) => path == siblingLib,
+        ),
+        siblingLib,
+      );
+      expect(
+        AuthLibrary.resolvePath(
+          environment: const {},
+          searchDirectories: [binDir],
+          fileExists: (_) => false,
+        ),
+        libName,
+      );
+    },
+  );
+
+  test(
+    'opens without libraryPath via NDDEV_AUTH_VERIFY_LIB or adjacent library',
+    () async {
+      final tempDir = Directory.systemTemp.createTempSync('nddev_auth_probe_');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+
+      final sep = Platform.pathSeparator;
+      final policyFile = File('${tempDir.path}${sep}policy.json')
+        ..writeAsStringSync(policy('default'));
+      final tokenFile = File('${tempDir.path}${sep}token.txt')
+        ..writeAsStringSync(token('person'));
+      final scriptFile = File('${tempDir.path}${sep}probe.dart')
+        ..writeAsStringSync('''
+import 'dart:io';
+import 'package:nddev_auth/nddev_auth.dart';
+
+void main(List<String> args) {
+  final verifier = AuthVerifier.open(File(args[0]).readAsStringSync());
+  try {
+    final caller = verifier.verify(File(args[1]).readAsStringSync());
+    stdout.write(caller.subject);
+  } finally {
+    verifier.close();
+  }
+}
+''');
+
+      final expectedVerifier = openDefault();
+      addTearDown(expectedVerifier.close);
+      final expectedSubject = expectedVerifier.verify(token('person')).subject;
+      final packageConfig = File(
+        '.dart_tool${sep}package_config.json',
+      ).absolute.path;
+
+      Future<ProcessResult> runProbe(Map<String, String> env) => Process.run(
+        Platform.resolvedExecutable,
+        [
+          '--packages=$packageConfig',
+          scriptFile.path,
+          policyFile.path,
+          tokenFile.path,
+        ],
+        environment: env,
+        includeParentEnvironment: false,
+      );
+
+      final envWithLib = Map<String, String>.of(Platform.environment)
+        ..[AuthLibrary.libraryEnvVar] = File(libraryPath).absolute.path;
+      final fromEnv = await runProbe(envWithLib);
+      expect(fromEnv.exitCode, 0, reason: '${fromEnv.stderr}');
+      expect(fromEnv.stdout, expectedSubject);
+
+      final envWithoutLib = Map<String, String>.of(Platform.environment)
+        ..remove(AuthLibrary.libraryEnvVar);
+      final adjacent = File('${tempDir.path}$sep${AuthLibrary.defaultPath}');
+      File(libraryPath).copySync(adjacent.path);
+      final fromAdjacent = await runProbe(envWithoutLib);
+      expect(fromAdjacent.exitCode, 0, reason: '${fromAdjacent.stderr}');
+      expect(fromAdjacent.stdout, expectedSubject);
+
+      final subLibDir = Directory('${tempDir.path}${sep}lib')..createSync();
+      adjacent.renameSync('${subLibDir.path}$sep${AuthLibrary.defaultPath}');
+      final fromSubLib = await runProbe(envWithoutLib);
+      expect(fromSubLib.exitCode, 0, reason: '${fromSubLib.stderr}');
+      expect(fromSubLib.stdout, expectedSubject);
+    },
+  );
+
+  test('rejects malformed tls_ca_pem', () {
+    for (final badPem in [
+      'not a certificate',
+      '-----BEGIN CERTIFICATE-----\ninvalid\n-----END CERTIFICATE-----\n',
+    ]) {
+      final settings = jsonDecode(policy('default')) as Map<String, Object?>
+        ..remove('static_jwks')
+        ..['jwks_uri'] = 'https://127.0.0.1:1/keys.json'
+        ..['tls_ca_pem'] = badPem;
+      expect(
+        () => AuthVerifier.open(jsonEncode(settings), libraryPath: libraryPath),
+        throwsArgumentError,
+      );
+    }
+  });
+
+  test('fetches JWKS over HTTPS TLS 1.3 with custom tls_ca_pem', () async {
+    ProcessResult? opensslCheck;
+    try {
+      opensslCheck = Process.runSync('openssl', ['version']);
+    } on ProcessException {
+      opensslCheck = null;
+    }
+    if (opensslCheck == null || opensslCheck.exitCode != 0) {
+      if (!Platform.isWindows) {
+        fail(
+          'openssl is required on Unix platforms: '
+          '${opensslCheck?.stderr ?? 'not found'}',
+        );
+      }
+      return;
+    }
+
+    final tempDir = Directory.systemTemp.createTempSync('nddev_auth_tls_');
+    addTearDown(() => tempDir.deleteSync(recursive: true));
+    final sep = Platform.pathSeparator;
+
+    void openssl(List<String> args) {
+      final res = Process.runSync('openssl', args);
+      if (res.exitCode != 0) {
+        fail('openssl ${args.join(' ')} failed: ${res.stderr}');
+      }
+    }
+
+    final caKey = '${tempDir.path}${sep}ca.key';
+    final caCert = '${tempDir.path}${sep}ca.pem';
+    final leafKey = '${tempDir.path}${sep}leaf.key';
+    final leafCsr = '${tempDir.path}${sep}leaf.csr';
+    final leafExt = '${tempDir.path}${sep}leaf.ext';
+    final leafCert = '${tempDir.path}${sep}leaf.pem';
+
+    openssl([
+      'req',
+      '-x509',
+      '-newkey',
+      'ec',
+      '-pkeyopt',
+      'ec_paramgen_curve:prime256v1',
+      '-nodes',
+      '-keyout',
+      caKey,
+      '-out',
+      caCert,
+      '-days',
+      '1',
+      '-subj',
+      '/CN=nddev-auth-test-ca',
+      '-addext',
+      'basicConstraints=critical,CA:TRUE',
+      '-addext',
+      'keyUsage=critical,keyCertSign,cRLSign',
+    ]);
+    openssl([
+      'req',
+      '-newkey',
+      'ec',
+      '-pkeyopt',
+      'ec_paramgen_curve:prime256v1',
+      '-nodes',
+      '-keyout',
+      leafKey,
+      '-out',
+      leafCsr,
+      '-subj',
+      '/CN=127.0.0.1',
+    ]);
+    File(leafExt).writeAsStringSync(
+      'basicConstraints=critical,CA:FALSE\n'
+      'keyUsage=critical,digitalSignature\n'
+      'extendedKeyUsage=serverAuth\n'
+      'subjectAltName=IP:127.0.0.1,DNS:localhost\n',
+    );
+    openssl([
+      'x509',
+      '-req',
+      '-in',
+      leafCsr,
+      '-CA',
+      caCert,
+      '-CAkey',
+      caKey,
+      '-CAcreateserial',
+      '-out',
+      leafCert,
+      '-days',
+      '1',
+      '-extfile',
+      leafExt,
+    ]);
+
+    final defaultSettings =
+        jsonDecode(policy('default')) as Map<String, Object?>;
+    final jwksBody = jsonEncode(defaultSettings['static_jwks']);
+
+    final serverContext = SecurityContext()
+      ..useCertificateChain(leafCert)
+      ..usePrivateKey(leafKey);
+    final server = await HttpServer.bindSecure(
+      InternetAddress.loopbackIPv4,
+      0,
+      serverContext,
+    );
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      request.response
+        ..statusCode = HttpStatus.ok
+        ..headers.contentType = ContentType.json
+        ..write(jwksBody);
+      await request.response.close();
+    });
+
+    final jwksUri = 'https://127.0.0.1:${server.port}/jwks.json';
+    final caPem = File(caCert).readAsStringSync();
+
+    final untrustedSettings = Map<String, Object?>.of(defaultSettings)
+      ..remove('static_jwks')
+      ..['jwks_uri'] = jwksUri;
+    final untrusted = AuthVerifier.open(
+      jsonEncode(untrustedSettings),
+      libraryPath: libraryPath,
+    );
+    addTearDown(untrusted.close);
+
+    final trustedSettings = Map<String, Object?>.of(untrustedSettings)
+      ..['tls_ca_pem'] = caPem;
+    final trusted = AuthVerifier.open(
+      jsonEncode(trustedSettings),
+      libraryPath: libraryPath,
+    );
+    addTearDown(trusted.close);
+
+    final sampleToken = token('person');
+    Caller? verified;
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while (DateTime.now().isBefore(deadline)) {
+      try {
+        verified = trusted.verify(sampleToken);
+        break;
+      } on KeysUnavailable {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+    }
+
+    expect(verified, isNotNull);
+    expect(verified!.kind, PrincipalKind.interactive);
+    expect(
+      () => untrusted.verify(sampleToken),
+      throwsA(isA<KeysUnavailable>()),
+    );
+  });
 }

@@ -197,16 +197,11 @@ make -C bindings/mojo test
 
 For servers and tools. An application on a phone or in a browser does not check tokens, its server does.
 
-```yaml
-dependencies:
-  nddev_auth:
-    git:
-      url: https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi
-      path: bindings/dart
-      ref: main
+```sh
+dart pub add 'nddev_auth@{git:{url: https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi, ref: v0.3.0, path: bindings/dart}}'
 ```
 
-The package does not contain the C library. Take it from a [release](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases), version 0.3.0 or later, and pass its path. See [`bindings/dart/README.md`](bindings/dart/README.md).
+The package does not contain the C library. Take it from a [release](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases), version 0.3.0 or later, and point `NDDEV_AUTH_VERIFY_LIB` at it or place it next to your binary. See [`docs/connect-dart.md`](docs/connect-dart.md), [`bindings/dart/README.md`](bindings/dart/README.md), and the example service in [`examples/dart/`](examples/dart).
 
 ### R and Mojo
 
