@@ -15,12 +15,14 @@ trap 'rm -rf "${work}"' EXIT
 name='auth.rule.switch|switch_off'
 
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
-cargo package -p oxi-auth-verify-core -p oxi-auth-verify --locked --allow-dirty --no-verify --target-dir "${work}/target"
-mkdir "${work}/core" "${work}/verifier"
+cargo package -p oxi-auth-verify-core -p oxi-auth-verify -p nddev-auth-verifier-core --locked --allow-dirty --no-verify --target-dir "${work}/target"
+mkdir "${work}/core" "${work}/verifier" "${work}/compat"
 tar -xzf "${work}/target/package/oxi-auth-verify-core-${version}.crate" -C "${work}/core" --strip-components=1
 tar -xzf "${work}/target/package/oxi-auth-verify-${version}.crate" -C "${work}/verifier" --strip-components=1
+tar -xzf "${work}/target/package/nddev-auth-verifier-core-${version}.crate" -C "${work}/compat" --strip-components=1
 cmp "${work}/core/src/refuse.rs" crates/auth-verifier-core/src/refuse.rs
-if grep -rEl "${name}" "${work}/core" "${work}/verifier"; then
+cmp "${work}/compat/src/lib.rs" crates/auth-verifier-core-compat/src/lib.rs
+if grep -rEl "${name}" "${work}/core" "${work}/verifier" "${work}/compat"; then
   echo "ERROR: a published crate mentions the rule switch" >&2
   exit 1
 fi

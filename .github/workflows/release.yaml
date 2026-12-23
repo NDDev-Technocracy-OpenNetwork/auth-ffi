@@ -149,9 +149,10 @@ jobs:
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |
           VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
-          cargo package -p oxi-auth-verify-core -p oxi-auth-verify --locked
+          cargo package -p oxi-auth-verify-core -p oxi-auth-verify -p nddev-auth-verifier-core --locked
           cp "${CARGO_TARGET_DIR:-target}/package/oxi-auth-verify-core-${VERSION}.crate" release-assets/
           cp "${CARGO_TARGET_DIR:-target}/package/oxi-auth-verify-${VERSION}.crate" release-assets/
+          cp "${CARGO_TARGET_DIR:-target}/package/nddev-auth-verifier-core-${VERSION}.crate" release-assets/
           ./scripts/check-no-rule-switch.sh "oxi-auth-verify-${GITHUB_REF_NAME//\//-}-${{ matrix.target }}/lib/liboxi_auth_verify.so.1"
 
       - name: Install R
@@ -252,6 +253,7 @@ jobs:
               oxi-auth-verify-*.zip \
               "oxi-auth-verify-core-${VERSION}.crate" \
               "oxi-auth-verify-${VERSION}.crate" \
+              "nddev-auth-verifier-core-${VERSION}.crate" \
               "oxiauthverify_${VERSION}.tar.gz" \
               "oxi_auth_verify-${VERSION}-py3-none-any.whl" \
               "oxi_auth_verify-${VERSION}.tar.gz" \
