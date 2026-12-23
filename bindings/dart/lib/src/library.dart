@@ -64,6 +64,9 @@ final class AuthLibrary {
 
   static final _loaded = <String, AuthLibrary>{};
 
+  /// Environment variable naming the path to the native library file.
+  static const libraryEnvVar = 'NDDEV_AUTH_VERIFY_LIB';
+
   /// File name of the library on this platform.
   static String get defaultPath => switch (Platform.operatingSystem) {
     'linux' => 'libnddev_auth_verify.so.1',
@@ -71,6 +74,72 @@ final class AuthLibrary {
     'windows' => 'nddev_auth_verify.dll',
     final other => throw UnsupportedError('There is no library for $other'),
   };
+
+  /// Resolves the native library path in lookup order:
+  ///
+  /// 1. Explicit [libraryPath] argument.
+  /// 2. The [libraryEnvVar] environment variable when set and non-empty.
+  /// 3. Next to the running executable or script (`<dir>/<name>`,
+  ///    `<dir>/lib/<name>`, `<dir>/../lib/<name>`).
+  /// 4. [defaultPath] so the operating system dynamic loader resolves it.
+  static String resolvePath({
+    String? libraryPath,
+    Map<String, String>? environment,
+    List<Directory>? searchDirectories,
+    bool Function(String path)? fileExists,
+  }) {
+    if (libraryPath != null) return libraryPath;
+
+    final env = environment ?? Platform.environment;
+    final fromEnv = env[libraryEnvVar];
+    if (fromEnv != null && fromEnv.isNotEmpty) {
+      return fromEnv;
+    }
+
+    final fileName = defaultPath;
+    final exists = fileExists ?? (String path) => File(path).existsSync();
+    final dirs = searchDirectories ?? _defaultSearchDirectories();
+    for (final dir in dirs) {
+      final base = dir.path;
+      final parent = dir.parent.path;
+      for (final candidate in [
+        _join(base, fileName),
+        _join(_join(base, 'lib'), fileName),
+        if (parent != base) _join(_join(parent, 'lib'), fileName),
+      ]) {
+        if (exists(candidate)) return candidate;
+      }
+    }
+
+    return fileName;
+  }
+
+  static List<Directory> _defaultSearchDirectories() {
+    final seen = <String>{};
+    final dirs = <Directory>[];
+    void addParentOf(String filePath) {
+      if (filePath.isEmpty) return;
+      final dir = File(filePath).parent;
+      if (seen.add(dir.path)) {
+        dirs.add(dir);
+      }
+    }
+
+    addParentOf(Platform.resolvedExecutable);
+    if (Platform.script.scheme == 'file') {
+      try {
+        addParentOf(Platform.script.toFilePath());
+      } on UnsupportedError {
+        // Ignore non-file script URIs.
+      }
+    }
+    return dirs;
+  }
+
+  static String _join(String dir, String child) {
+    final sep = Platform.pathSeparator;
+    return dir.endsWith(sep) ? '$dir$child' : '$dir$sep$child';
+  }
 
   /// A longer token is refused because of its length alone, so one byte more
   /// than the limit is all that has to be copied.

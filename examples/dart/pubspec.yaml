@@ -1,0 +1,15 @@
+name: nddev_auth_example
+description: Example protected HTTP service verifying access tokens with nddev_auth.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  nddev_auth:
+    path: ../../bindings/dart
+
+dev_dependencies:
+  lints: ^6.1.0
+  test: ^1.34.0

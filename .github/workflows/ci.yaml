@@ -324,3 +324,6 @@ jobs:
 
       - name: Measure one call
         run: make -C bindings/dart benchmark
+
+      - name: Lint and test Dart example service
+        run: make -C examples/dart lint test
