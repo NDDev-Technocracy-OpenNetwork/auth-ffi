@@ -120,7 +120,7 @@ impl HttpFetch {
             .no_proxy()
             .connect_timeout(CONNECT_TIMEOUT.min(timeout))
             .timeout(timeout)
-            .user_agent(concat!("nddev-auth-verifier/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("oxi-auth-verify/", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|error| setup(&error))?;
         Ok(Self { client, address })

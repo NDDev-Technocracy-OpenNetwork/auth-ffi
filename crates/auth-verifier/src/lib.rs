@@ -2,14 +2,14 @@
 //!
 //! A service needs nothing else: no database, no cache server, no code of the auth server. The
 //! rules, for tokens and for loading keys, are in the
-//! [access token contract](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/blob/main/docs/access-token.md).
+//! [access token contract](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/blob/main/docs/access-token.md).
 //!
 //! Tokens are signed with Ed25519 (`EdDSA` / `Ed25519`) or post-quantum `ML-DSA-44` / `ML-DSA-65`
 //! (RFC 9964) and verified with AWS-LC. Key sets are downloaded over strict TLS 1.3 with hybrid
 //! post-quantum key exchange (`X25519MLKEM768`).
 //!
 //! ```no_run
-//! use nddev_auth_verifier::{AccessPolicy, PrincipalKind, TokenVerifier, VerifyError};
+//! use oxi_auth_verify::{AccessPolicy, PrincipalKind, TokenVerifier, VerifyError};
 //!
 //! # async fn example(token: &str) -> Result<(), Box<dyn std::error::Error>> {
 //! let policy = AccessPolicy::new(
@@ -38,7 +38,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::FromRef;
 use axum::routing::get;
-use nddev_auth_verifier::{AccessPolicy, LocalJwksPrincipal, PrincipalKind, TokenVerifier};
+use oxi_auth_verify::{AccessPolicy, LocalJwksPrincipal, PrincipalKind, TokenVerifier};
 
 struct AppState {
     tokens: TokenVerifier,
@@ -75,7 +75,7 @@ mod fetch;
 mod source;
 mod verifier;
 
-pub use nddev_auth_verifier_core::{
+pub use oxi_auth_verify_core::{
     AccessPolicy, AccessToken, Algorithm, InvalidPolicy, KeySet, PrincipalKind, PublicKey, Reason,
     Refused,
 };

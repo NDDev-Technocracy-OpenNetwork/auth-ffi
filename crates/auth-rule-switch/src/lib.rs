@@ -1,6 +1,6 @@
 //! Removes the rules of the verifier one at a time and checks that the test tokens notice.
 //!
-//! This crate compiles the source files of `nddev-auth-verifier-core` once more, but with its
+//! This crate compiles the source files of `oxi-auth-verify-core` once more, but with its
 //! own `refuse.rs`, where a single refusal can be switched off. The verifier itself has no
 //! such switch, and outside of tests this crate is empty.
 

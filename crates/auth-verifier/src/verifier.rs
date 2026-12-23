@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use nddev_auth_verifier_core::{
+use oxi_auth_verify_core::{
     AccessPolicy, AccessToken, KeySet, PublicKey, Reason, Refused, verify_access_token,
 };
 use thiserror::Error;

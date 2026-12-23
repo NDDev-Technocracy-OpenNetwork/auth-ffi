@@ -1,18 +1,18 @@
 [package]
-name = "auth-ffi-rust-example"
+name = "oxi-auth-verify-rust-example"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 license = "Apache-2.0"
 publish = false
-description = "Minimal Axum service verifying access tokens with nddev-auth-verifier"
+description = "Minimal Axum service verifying access tokens with oxi-auth-verify"
 
 [lints]
 workspace = true
 
 [dependencies]
 axum = { workspace = true, features = ["http1", "tokio"] }
-nddev-auth-verifier = { path = "../../crates/auth-verifier", features = ["axum"] }
+oxi-auth-verify = { path = "../../crates/auth-verifier", features = ["axum"] }
 reqwest.workspace = true
 rustls.workspace = true
 rustls-pki-types.workspace = true

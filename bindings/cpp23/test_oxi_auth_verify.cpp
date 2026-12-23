@@ -10,10 +10,11 @@
 #include <thread>
 #include <vector>
 
+#include "oxi_auth_verify.hpp"
 #include "nddev_auth.hpp"
 
-using nddev::auth::v1::Status;
-using nddev::auth::v1::Verifier;
+using oxi::auth::verify::Status;
+using oxi::auth::verify::Verifier;
 
 [[noreturn]] static void fail(std::string_view what, std::string_view name) {
     std::cerr << what << ": " << name << "\n";
@@ -53,8 +54,12 @@ int main(int argc, char** argv) {
         return 2;
     }
     const std::string directory = argv[1];
-    if (nddev::auth::v1::abi_version() != NDDEV_AUTH_V1_ABI_VERSION) {
+    if (oxi::auth::verify::abi_version() != OXI_AUTH_VERIFY_V1_ABI_VERSION) {
         fail("wrong ABI version", directory);
+    }
+    if (nddev::auth::v1::abi_version() != NDDEV_AUTH_V1_ABI_VERSION ||
+        nddev::auth::v1::Status::Ok != Status::Ok) {
+        fail("deprecated nddev_auth.hpp compatibility mismatch", directory);
     }
 
     // 1. Policies: every good one opens, every bad one is refused.
@@ -114,20 +119,20 @@ int main(int argc, char** argv) {
         workers.reserve(6);
         for (int i = 0; i < 6; ++i) {
             workers.emplace_back([raw, &person, &verified_ok]() {
-                std::vector<uint8_t> buf(NDDEV_AUTH_V1_MAX_OUTPUT_BYTES);
+                std::vector<uint8_t> buf(OXI_AUTH_VERIFY_V1_MAX_OUTPUT_BYTES);
                 for (int j = 0; j < 300; ++j) {
                     size_t written = 0;
-                    const int32_t rc = nddev_auth_v1_verify(
+                    const int32_t rc = oxi_auth_verify_v1_verify(
                         raw,
                         reinterpret_cast<const uint8_t*>(person.data()),
                         person.size(),
                         buf.data(),
                         buf.size(),
                         &written);
-                    if (rc == NDDEV_AUTH_STATUS_OK) {
+                    if (rc == OXI_AUTH_VERIFY_STATUS_OK) {
                         assert(written > 0);
                         verified_ok.fetch_add(1, std::memory_order_relaxed);
-                    } else if (rc == NDDEV_AUTH_STATUS_INVALID_HANDLE) {
+                    } else if (rc == OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE) {
                         assert(written == 0);
                         break;
                     } else {

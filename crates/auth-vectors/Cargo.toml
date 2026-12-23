@@ -9,7 +9,7 @@ authors.workspace = true
 description = "Writes the test tokens in vectors/ from the access token contract"
 publish = false
 
-# This crate must not depend on nddev-auth-verifier-core: a mistake in the verifier
+# This crate must not depend on oxi-auth-verify-core: a mistake in the verifier
 # would then repeat itself in the expected answers.
 [dependencies]
 aws-lc-rs.workspace = true

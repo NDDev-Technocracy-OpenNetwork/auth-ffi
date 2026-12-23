@@ -20,7 +20,7 @@ use tokio::sync::{Notify, oneshot, watch};
 
 use crate::policy::Policy;
 use crate::verifier::{KeysetSnapshot, KeysetState};
-use crate::{NDDEV_AUTH_STATUS_INTERNAL, NDDEV_AUTH_STATUS_INVALID_ARGUMENT};
+use crate::{OXI_AUTH_VERIFY_STATUS_INTERNAL, OXI_AUTH_VERIFY_STATUS_INVALID_ARGUMENT};
 
 const MAX_ETAG_LEN: usize = 256;
 /// Shortest pause after the first, second, ... failure in a row, from the contract.
@@ -42,21 +42,21 @@ fn shared_runtime_slot() -> &'static Mutex<Option<ActiveWorker>> {
 
 /// Validates and constructs an explicit `aws-lc-rs` `reqwest::Client` for a policy.
 ///
-/// Called synchronously during `nddev_auth_v1_open` so invalid custom root CA PEMs
+/// Called synchronously during `oxi_auth_verify_v1_open` so invalid custom root CA PEMs
 /// fail immediately with `INVALID_ARGUMENT` before spawning any background task.
 pub(crate) fn build_https_client(policy: &Policy) -> Result<reqwest::Client, i32> {
     let mut roots = RootCertStore::empty();
     if let Some(pem) = &policy.tls_ca_pem {
         let mut loaded = 0usize;
         for cert_res in CertificateDer::pem_slice_iter(pem.as_bytes()) {
-            let cert = cert_res.map_err(|_| NDDEV_AUTH_STATUS_INVALID_ARGUMENT)?;
+            let cert = cert_res.map_err(|_| OXI_AUTH_VERIFY_STATUS_INVALID_ARGUMENT)?;
             roots
                 .add(cert)
-                .map_err(|_| NDDEV_AUTH_STATUS_INVALID_ARGUMENT)?;
+                .map_err(|_| OXI_AUTH_VERIFY_STATUS_INVALID_ARGUMENT)?;
             loaded += 1;
         }
         if loaded == 0 {
-            return Err(NDDEV_AUTH_STATUS_INVALID_ARGUMENT);
+            return Err(OXI_AUTH_VERIFY_STATUS_INVALID_ARGUMENT);
         }
     } else {
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
@@ -65,7 +65,7 @@ pub(crate) fn build_https_client(policy: &Policy) -> Result<reqwest::Client, i32
     let provider = Arc::new(aws_lc_rs::default_provider());
     let tls_config = ClientConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])
-        .map_err(|_| NDDEV_AUTH_STATUS_INTERNAL)?
+        .map_err(|_| OXI_AUTH_VERIFY_STATUS_INTERNAL)?
         .with_root_certificates(roots)
         .with_no_client_auth();
 
@@ -75,9 +75,9 @@ pub(crate) fn build_https_client(policy: &Policy) -> Result<reqwest::Client, i32
         .no_proxy()
         .connect_timeout(Duration::from_millis(policy.http_connect_timeout_ms))
         .timeout(Duration::from_millis(policy.http_read_timeout_ms))
-        .user_agent(concat!("nddev-auth-ffi/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("oxi-auth-ffi/", env!("CARGO_PKG_VERSION")))
         .build()
-        .map_err(|_| NDDEV_AUTH_STATUS_INTERNAL)
+        .map_err(|_| OXI_AUTH_VERIFY_STATUS_INTERNAL)
 }
 
 /// Acquires a reference to the shared background worker thread, lazily starting
@@ -86,11 +86,11 @@ fn acquire_runtime() -> Result<tokio::runtime::Handle, i32> {
     let current_pid = std::process::id();
     let mut guard = shared_runtime_slot()
         .lock()
-        .map_err(|_| NDDEV_AUTH_STATUS_INTERNAL)?;
+        .map_err(|_| OXI_AUTH_VERIFY_STATUS_INTERNAL)?;
 
     if let Some(worker) = guard.as_mut() {
         if worker.creator_pid != current_pid {
-            return Err(NDDEV_AUTH_STATUS_INTERNAL);
+            return Err(OXI_AUTH_VERIFY_STATUS_INTERNAL);
         }
         worker.active_handles += 1;
         return Ok(worker.rt_handle.clone());
@@ -100,7 +100,7 @@ fn acquire_runtime() -> Result<tokio::runtime::Handle, i32> {
     let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
 
     let join_handle = std::thread::Builder::new()
-        .name("nddev-auth-net".to_owned())
+        .name("oxi-auth-net".to_owned())
         .spawn(move || {
             let Ok(rt) = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -119,11 +119,11 @@ fn acquire_runtime() -> Result<tokio::runtime::Handle, i32> {
             // Drop runtime cleanly inside worker thread so all I/O drivers close before join.
             drop(rt);
         })
-        .map_err(|_| NDDEV_AUTH_STATUS_INTERNAL)?;
+        .map_err(|_| OXI_AUTH_VERIFY_STATUS_INTERNAL)?;
 
     let Ok(Ok(rt_handle)) = ready_rx.recv() else {
         let _ = join_handle.join();
-        return Err(NDDEV_AUTH_STATUS_INTERNAL);
+        return Err(OXI_AUTH_VERIFY_STATUS_INTERNAL);
     };
 
     *guard = Some(ActiveWorker {

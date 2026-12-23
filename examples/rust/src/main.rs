@@ -1,4 +1,4 @@
-//! Minimal Axum service verifying access tokens with `nddev-auth-verifier`.
+//! Minimal Axum service verifying access tokens with `oxi-auth-verify`.
 //!
 //! Environment variables:
 //! - `PORT`: listen port (default `8080`)
@@ -20,7 +20,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
-use nddev_auth_verifier::{
+use oxi_auth_verify::{
     AccessPolicy, LocalJwksPrincipal, PrincipalKind, TokenVerifier, bearer_token,
 };
 use reqwest::{Client, redirect};
@@ -122,7 +122,7 @@ impl MeClient {
             .no_proxy()
             .connect_timeout(ME_CONNECT_TIMEOUT)
             .timeout(ME_TIMEOUT)
-            .user_agent(concat!("auth-ffi-rust-example/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("oxi-auth-verify-rust-example/", env!("CARGO_PKG_VERSION")))
             .build()?;
         Ok(Self { client, url })
     }
@@ -607,7 +607,7 @@ mod tests {
 
         // Pass `AUTH_CA_CERT` as a PEM file path.
         let ca_path = std::env::temp_dir().join(format!(
-            "auth-ffi-rust-example-ca-{}.pem",
+            "oxi-auth-verify-rust-example-ca-{}.pem",
             std::process::id()
         ));
         std::fs::write(&ca_path, &server.ca_pem).unwrap();

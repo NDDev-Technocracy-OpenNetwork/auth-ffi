@@ -6,7 +6,7 @@ use std::net::TcpListener as StdTcpListener;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use nddev_auth_verifier::{
+use oxi_auth_verify::{
     AccessPolicy, Algorithm, KeySet, KeysUnavailable, PrincipalKind, Reason, SetupError,
     TokenVerifier, VerifyError,
 };
@@ -387,7 +387,7 @@ async fn custom_ca_pem_and_ca_file_enforce_tls13_x25519mlkem768_and_verify_mixed
 
     // TLS 1.3 + custom CA file via `with_ca_file`.
     let tmp_ca =
-        std::env::temp_dir().join(format!("nddev-auth-verifier-ca-{}.pem", std::process::id()));
+        std::env::temp_dir().join(format!("oxi-auth-verify-ca-{}.pem", std::process::id()));
     std::fs::write(&tmp_ca, &ca_pem).unwrap();
     let (port_file, _) = spawn_jwks(&[&rustls::version::TLS13], JWKS.to_owned());
     let file_verifier = TokenVerifier::with_ca_file(

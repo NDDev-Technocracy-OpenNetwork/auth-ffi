@@ -1,6 +1,6 @@
 # Rust Example Service
 
-Minimal Axum HTTP service using [`nddev-auth-verifier`](../../crates/auth-verifier) with local Ed25519 / ML-DSA-44 / ML-DSA-65 verification, automatic background JWKS refresh over strict TLS 1.3 (`X25519MLKEM768`), DPoP `cnf.jkt` rejection on Bearer endpoints, and optional live revocation check via `AUTH_ME_URL`.
+Minimal Axum HTTP service using [`oxi-auth-verify`](../../crates/auth-verifier) with local Ed25519 / ML-DSA-44 / ML-DSA-65 verification, automatic background JWKS refresh over strict TLS 1.3 (`X25519MLKEM768`), DPoP `cnf.jkt` rejection on Bearer endpoints, and optional live revocation check via `AUTH_ME_URL`.
 
 ## Environment Variables
 

@@ -31,8 +31,8 @@ case "$(uname -s)" in
         echo "ERROR: OpenSSL dynamic dependency detected in ${SERVICE_BIN}!" >&2
         exit 1
       fi
-      if ! printf '%s\n' "${dyn}" | grep -F 'libnddev_auth_verify.so.1' >/dev/null; then
-        echo "ERROR: ${SERVICE_BIN} does not link libnddev_auth_verify.so.1!" >&2
+      if ! printf '%s\n' "${dyn}" | grep -F 'liboxi_auth_verify.so.1' >/dev/null; then
+        echo "ERROR: ${SERVICE_BIN} does not link liboxi_auth_verify.so.1!" >&2
         exit 1
       fi
     fi
@@ -62,7 +62,7 @@ x509_extensions = v3_ca
 prompt = no
 
 [dn]
-CN = auth-ffi-example-test-ca
+CN = oxi-auth-verify-example-test-ca
 
 [v3_ca]
 basicConstraints = critical,CA:TRUE

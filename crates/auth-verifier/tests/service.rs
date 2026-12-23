@@ -11,7 +11,7 @@ use axum::extract::FromRef;
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
 use http_body_util::BodyExt;
-use nddev_auth_verifier::{
+use oxi_auth_verify::{
     AccessPolicy, KeySet, KeysUnavailable, LocalJwksPrincipal, PrincipalKind, TokenVerifier,
     VerifyError,
 };

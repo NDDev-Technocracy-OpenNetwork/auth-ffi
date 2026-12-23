@@ -18,7 +18,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "nddev_auth.h"
+#include "oxi_auth_verify.h"
 
 extern char **environ;
 
@@ -456,30 +456,30 @@ static int32_t verify_with_refresh(
     size_t out_cap,
     size_t *written,
     int32_t *reason) {
-    int32_t st = nddev_auth_v1_verify_with_reason(
+    int32_t st = oxi_auth_verify_v1_verify_with_reason(
         verifier, jwt, jwt_len, out, out_cap, written, reason);
 
-    if (st == NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE) {
+    if (st == OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE) {
         for (int i = 0; i < 80 && !g_stop; ++i) {
             sleep_ms(25);
-            st = nddev_auth_v1_verify_with_reason(
+            st = oxi_auth_verify_v1_verify_with_reason(
                 verifier, jwt, jwt_len, out, out_cap, written, reason);
-            if (st != NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE) {
+            if (st != OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE) {
                 break;
             }
         }
     }
 
-    if (st == NDDEV_AUTH_STATUS_INVALID_TOKEN && *reason == NDDEV_AUTH_REASON_KEY_UNKNOWN) {
-        (void)nddev_auth_v1_refresh(verifier);
+    if (st == OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN && *reason == OXI_AUTH_VERIFY_REASON_KEY_UNKNOWN) {
+        (void)oxi_auth_verify_v1_refresh(verifier);
         for (int i = 0; i < 40 && !g_stop; ++i) {
             if (i == 16) {
-                (void)nddev_auth_v1_refresh(verifier);
+                (void)oxi_auth_verify_v1_refresh(verifier);
             }
             sleep_ms(25);
-            st = nddev_auth_v1_verify_with_reason(
+            st = oxi_auth_verify_v1_verify_with_reason(
                 verifier, jwt, jwt_len, out, out_cap, written, reason);
-            if (st != NDDEV_AUTH_STATUS_INVALID_TOKEN || *reason != NDDEV_AUTH_REASON_KEY_UNKNOWN) {
+            if (st != OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN || *reason != OXI_AUTH_VERIFY_REASON_KEY_UNKNOWN) {
                 break;
             }
         }
@@ -721,7 +721,7 @@ static void handle_protected(int client_fd, const config_t *cfg, const char *hea
         return;
     }
 
-    uint8_t answer[NDDEV_AUTH_V1_MAX_OUTPUT_BYTES];
+    uint8_t answer[OXI_AUTH_VERIFY_V1_MAX_OUTPUT_BYTES];
     size_t written = 0;
     int32_t reason = 0;
     int32_t st = verify_with_refresh(
@@ -733,13 +733,13 @@ static void handle_protected(int client_fd, const config_t *cfg, const char *hea
         &written,
         &reason);
 
-    if (st == NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE) {
+    if (st == OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE) {
         send_json_error(client_fd, 503, "Service Unavailable", "keyset_unavailable");
         return;
     }
-    if (st != NDDEV_AUTH_STATUS_OK) {
-        if (st == NDDEV_AUTH_STATUS_INVALID_TOKEN) {
-            fprintf(stderr, "token refused: %s\n", nddev_auth_v1_reason_name(reason));
+    if (st != OXI_AUTH_VERIFY_STATUS_OK) {
+        if (st == OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN) {
+            fprintf(stderr, "token refused: %s\n", oxi_auth_verify_v1_reason_name(reason));
         } else {
             fprintf(stderr, "verifier error: status=%d\n", (int)st);
         }
@@ -940,10 +940,10 @@ int main(void) {
         return 2;
     }
 
-    uint32_t abi = nddev_auth_v1_abi_version();
-    if ((abi >> 16) != (NDDEV_AUTH_V1_ABI_VERSION >> 16) ||
-        (abi & 0xffffu) < (NDDEV_AUTH_V1_ABI_VERSION & 0xffffu)) {
-        fprintf(stderr, "incompatible libnddev_auth_verify ABI version: 0x%08x\n", abi);
+    uint32_t abi = oxi_auth_verify_v1_abi_version();
+    if ((abi >> 16) != (OXI_AUTH_VERIFY_V1_ABI_VERSION >> 16) ||
+        (abi & 0xffffu) < (OXI_AUTH_VERIFY_V1_ABI_VERSION & 0xffffu)) {
+        fprintf(stderr, "incompatible liboxi_auth_verify ABI version: 0x%08x\n", abi);
         return 1;
     }
 
@@ -953,10 +953,10 @@ int main(void) {
         return 1;
     }
 
-    int32_t open_rc = nddev_auth_v1_open((const uint8_t *)policy.data, policy.len, &cfg.verifier);
+    int32_t open_rc = oxi_auth_verify_v1_open((const uint8_t *)policy.data, policy.len, &cfg.verifier);
     sb_free(&policy);
-    if (open_rc != NDDEV_AUTH_STATUS_OK || cfg.verifier == 0) {
-        fprintf(stderr, "nddev_auth_v1_open failed: status=%d\n", (int)open_rc);
+    if (open_rc != OXI_AUTH_VERIFY_STATUS_OK || cfg.verifier == 0) {
+        fprintf(stderr, "oxi_auth_verify_v1_open failed: status=%d\n", (int)open_rc);
         return 1;
     }
 
@@ -971,7 +971,7 @@ int main(void) {
     int listen_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (listen_fd < 0) {
         perror("socket");
-        (void)nddev_auth_v1_close(cfg.verifier);
+        (void)oxi_auth_verify_v1_close(cfg.verifier);
         return 1;
     }
     (void)set_cloexec(listen_fd);
@@ -987,13 +987,13 @@ int main(void) {
     if (bind(listen_fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
         perror("bind");
         close(listen_fd);
-        (void)nddev_auth_v1_close(cfg.verifier);
+        (void)oxi_auth_verify_v1_close(cfg.verifier);
         return 1;
     }
     if (listen(listen_fd, 64) != 0) {
         perror("listen");
         close(listen_fd);
-        (void)nddev_auth_v1_close(cfg.verifier);
+        (void)oxi_auth_verify_v1_close(cfg.verifier);
         return 1;
     }
 
@@ -1015,6 +1015,6 @@ int main(void) {
     }
 
     close(listen_fd);
-    (void)nddev_auth_v1_close(cfg.verifier);
+    (void)oxi_auth_verify_v1_close(cfg.verifier);
     return 0;
 }

@@ -8,7 +8,7 @@ use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use nddev_auth_verifier_core::AccessToken;
+use oxi_auth_verify_core::AccessToken;
 use thiserror::Error;
 
 use crate::verifier::{TokenVerifier, VerifyError};
@@ -98,7 +98,7 @@ where
                         // Only at the debug level: anyone can send bad tokens.
                         tracing::debug!(
                             name: "token_refused",
-                            target: "nddev_auth.request",
+                            target: "oxi_auth_verify.request",
                             status_class = "4xx",
                             error_category = "auth",
                             "token refused: {}",
@@ -108,7 +108,7 @@ where
                     VerifyError::DpopBound => {
                         tracing::debug!(
                             name: "token_refused",
-                            target: "nddev_auth.request",
+                            target: "oxi_auth_verify.request",
                             status_class = "4xx",
                             error_category = "auth",
                             "token refused: dpop_bound_as_bearer"

@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "oxi_auth_verify.h"
 #include "nddev_auth.h"
 #include "test_files.h"
 
@@ -37,17 +38,17 @@ static void *concurrent_worker(void *arg) {
     uint8_t out[4096];
     for (int i = 0; i < 400; ++i) {
         size_t written = 12345;
-        int32_t st = nddev_auth_v1_verify(
+        int32_t st = oxi_auth_verify_v1_verify(
             ctx->handle,
             ctx->jwt,
             ctx->jwt_len,
             out,
             sizeof(out),
             &written);
-        if (st == NDDEV_AUTH_STATUS_OK) {
+        if (st == OXI_AUTH_VERIFY_STATUS_OK) {
             assert(written > 0 && written <= sizeof(out));
             ctx->ok_count++;
-        } else if (st == NDDEV_AUTH_STATUS_INVALID_HANDLE) {
+        } else if (st == OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE) {
             assert(written == 0);
             break;
         } else {
@@ -67,13 +68,17 @@ static void test_dynamic_load(const char *lib_path) {
     HMODULE lib = LoadLibraryA(lib_path);
     assert(lib != NULL);
     typedef uint32_t (*abi_fn_t)(void);
-    FARPROC sym = GetProcAddress(lib, "nddev_auth_v1_abi_version");
+    FARPROC sym = GetProcAddress(lib, "oxi_auth_verify_v1_abi_version");
     assert(sym != NULL);
+    FARPROC compat_sym = GetProcAddress(lib, "nddev_auth_v1_abi_version");
+    assert(compat_sym != NULL);
     union {
         FARPROC raw;
         abi_fn_t fn;
     } proc;
     proc.raw = sym;
+    assert(proc.fn() == OXI_AUTH_VERIFY_V1_ABI_VERSION);
+    proc.raw = compat_sym;
     assert(proc.fn() == NDDEV_AUTH_V1_ABI_VERSION);
     FreeLibrary(lib);
 #else
@@ -84,9 +89,13 @@ static void test_dynamic_load(const char *lib_path) {
     }
     typedef uint32_t (*abi_fn_t)(void);
     abi_fn_t fn = NULL;
-    void *sym = dlsym(lib, "nddev_auth_v1_abi_version");
+    void *sym = dlsym(lib, "oxi_auth_verify_v1_abi_version");
     assert(sym != NULL);
     memcpy(&fn, &sym, sizeof(fn));
+    assert(fn() == OXI_AUTH_VERIFY_V1_ABI_VERSION);
+    void *compat_sym = dlsym(lib, "nddev_auth_v1_abi_version");
+    assert(compat_sym != NULL);
+    memcpy(&fn, &compat_sym, sizeof(fn));
     assert(fn() == NDDEV_AUTH_V1_ABI_VERSION);
     assert(dlclose(lib) == 0);
 #endif
@@ -111,13 +120,13 @@ static size_t open_policies(char *text) {
         const char *expected = next_field(&line);
         const char *policy = line;
         uint64_t handle = 99;
-        int32_t status = nddev_auth_v1_open((const uint8_t *)policy, strlen(policy), &handle);
+        int32_t status = oxi_auth_verify_v1_open((const uint8_t *)policy, strlen(policy), &handle);
         if (strcmp(expected, "opens") == 0) {
-            if (status != NDDEV_AUTH_STATUS_OK || handle == 0 || policy_count == MAX_POLICIES) {
+            if (status != OXI_AUTH_VERIFY_STATUS_OK || handle == 0 || policy_count == MAX_POLICIES) {
                 fail("policy was not opened", name);
             }
             policies[policy_count++] = (policy_t){ name, handle };
-        } else if (status != NDDEV_AUTH_STATUS_INVALID_ARGUMENT || handle != 0) {
+        } else if (status != OXI_AUTH_VERIFY_STATUS_INVALID_ARGUMENT || handle != 0) {
             fail("bad policy was opened", name);
         }
         ++lines;
@@ -144,35 +153,35 @@ static void check_token(char *line) {
     const char *expected = line;
     size_t expected_length = strlen(expected);
 
-    static uint8_t out[NDDEV_AUTH_V1_MAX_OUTPUT_BYTES];
+    static uint8_t out[OXI_AUTH_VERIFY_V1_MAX_OUTPUT_BYTES];
     memset(out, 0xCC, sizeof(out));
     size_t written = 99999;
     int32_t reason = 99999;
-    int32_t status = nddev_auth_v1_verify_with_reason(
+    int32_t status = oxi_auth_verify_v1_verify_with_reason(
         handle, token, length, out, sizeof(out), &written, &reason);
     if (strcmp(outcome, "accepted") != 0) {
-        if (status != NDDEV_AUTH_STATUS_INVALID_TOKEN || written != 0 || out[0] != 0xCC ||
-            strcmp(nddev_auth_v1_reason_name(reason), outcome) != 0) {
-            fprintf(stderr, "got %s, expected %s\n", nddev_auth_v1_reason_name(reason), outcome);
+        if (status != OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN || written != 0 || out[0] != 0xCC ||
+            strcmp(oxi_auth_verify_v1_reason_name(reason), outcome) != 0) {
+            fprintf(stderr, "got %s, expected %s\n", oxi_auth_verify_v1_reason_name(reason), outcome);
             fail("wrong refusal", name);
         }
         free(token);
         return;
     }
-    if (status != NDDEV_AUTH_STATUS_OK || reason != 0 || written != expected_length ||
+    if (status != OXI_AUTH_VERIFY_STATUS_OK || reason != 0 || written != expected_length ||
         memcmp(out, expected, expected_length) != 0) {
-        fprintf(stderr, "status %d, reason %s\n", (int)status, nddev_auth_v1_reason_name(reason));
+        fprintf(stderr, "status %d, reason %s\n", (int)status, oxi_auth_verify_v1_reason_name(reason));
         fail("wrong answer", name);
     }
 
     /* A size query, then a buffer that is one byte too short and stays untouched. */
-    status = nddev_auth_v1_verify(handle, token, length, NULL, 0, &written);
-    if (status != NDDEV_AUTH_STATUS_BUFFER_TOO_SMALL || written != expected_length) {
+    status = oxi_auth_verify_v1_verify(handle, token, length, NULL, 0, &written);
+    if (status != OXI_AUTH_VERIFY_STATUS_BUFFER_TOO_SMALL || written != expected_length) {
         fail("wrong size", name);
     }
     memset(out, 0xCC, sizeof(out));
-    status = nddev_auth_v1_verify(handle, token, length, out, expected_length - 1, &written);
-    if (status != NDDEV_AUTH_STATUS_BUFFER_TOO_SMALL || written != expected_length) {
+    status = oxi_auth_verify_v1_verify(handle, token, length, out, expected_length - 1, &written);
+    if (status != OXI_AUTH_VERIFY_STATUS_BUFFER_TOO_SMALL || written != expected_length) {
         fail("wrong size for a short buffer", name);
     }
     for (size_t i = 0; i < expected_length; ++i) {
@@ -188,8 +197,12 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: %s <live directory> <shared library>\n", argv[0]);
         return 2;
     }
-    if (nddev_auth_v1_abi_version() != NDDEV_AUTH_V1_ABI_VERSION) {
+    if (oxi_auth_verify_v1_abi_version() != OXI_AUTH_VERIFY_V1_ABI_VERSION) {
         fail("wrong ABI version", argv[2]);
+    }
+    if (nddev_auth_v1_abi_version() != NDDEV_AUTH_V1_ABI_VERSION ||
+        strcmp(nddev_auth_v1_reason_name(NDDEV_AUTH_REASON_CNF_INVALID), "cnf_invalid") != 0) {
+        fail("deprecated nddev_auth.h compatibility mismatch", argv[2]);
     }
     test_dynamic_load(argv[2]);
 
@@ -222,7 +235,7 @@ int main(int argc, char **argv) {
             assert(threads[i] != NULL);
         }
         Sleep(2);
-        assert(nddev_auth_v1_close(handle) == NDDEV_AUTH_STATUS_OK);
+        assert(oxi_auth_verify_v1_close(handle) == OXI_AUTH_VERIFY_STATUS_OK);
         WaitForMultipleObjects(6, threads, TRUE, INFINITE);
         for (int i = 0; i < 6; ++i) {
             CloseHandle(threads[i]);
@@ -235,15 +248,15 @@ int main(int argc, char **argv) {
         }
         struct timespec ts = { .tv_sec = 0, .tv_nsec = 2000000L };
         nanosleep(&ts, NULL);
-        assert(nddev_auth_v1_close(handle) == NDDEV_AUTH_STATUS_OK);
+        assert(oxi_auth_verify_v1_close(handle) == OXI_AUTH_VERIFY_STATUS_OK);
         for (int i = 0; i < 6; ++i) {
             assert(pthread_join(threads[i], NULL) == 0);
         }
 #endif
         for (size_t i = 0; i < policy_count; ++i) {
-            int32_t expected = policies[i].handle == handle ? NDDEV_AUTH_STATUS_INVALID_HANDLE
-                                                           : NDDEV_AUTH_STATUS_OK;
-            if (nddev_auth_v1_close(policies[i].handle) != expected) {
+            int32_t expected = policies[i].handle == handle ? OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE
+                                                           : OXI_AUTH_VERIFY_STATUS_OK;
+            if (oxi_auth_verify_v1_close(policies[i].handle) != expected) {
                 fail("wrong status of close", policies[i].name);
             }
         }

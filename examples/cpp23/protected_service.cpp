@@ -29,15 +29,15 @@
 #include <utility>
 #include <vector>
 
-#include "nddev_auth.hpp"
+#include "oxi_auth_verify.hpp"
 
 extern char** environ;
 
 namespace {
 
-using nddev::auth::v1::Failure;
-using nddev::auth::v1::Status;
-using nddev::auth::v1::Verifier;
+using oxi::auth::verify::Failure;
+using oxi::auth::verify::Status;
+using oxi::auth::verify::Verifier;
 
 constexpr size_t kMaxRequestBytes = 32768;
 constexpr size_t kMaxCaPemBytes = 65536;
@@ -372,7 +372,7 @@ std::expected<std::string, Failure> verify_with_refresh(
     }
     if (!res &&
         res.error().status == Status::InvalidToken &&
-        res.error().reason == NDDEV_AUTH_REASON_KEY_UNKNOWN) {
+        res.error().reason == OXI_AUTH_VERIFY_REASON_KEY_UNKNOWN) {
         (void)verifier.refresh();
         for (int i = 0; i < 40 && !g_stop; ++i) {
             if (i == 16) {
@@ -382,7 +382,7 @@ std::expected<std::string, Failure> verify_with_refresh(
             res = verifier.verify_with_reason(token);
             if (res ||
                 res.error().status != Status::InvalidToken ||
-                res.error().reason != NDDEV_AUTH_REASON_KEY_UNKNOWN) {
+                res.error().reason != OXI_AUTH_VERIFY_REASON_KEY_UNKNOWN) {
                 break;
             }
         }
@@ -781,10 +781,10 @@ int main() {
         return 2;
     }
 
-    const uint32_t abi = nddev::auth::v1::abi_version();
-    if ((abi >> 16) != (NDDEV_AUTH_V1_ABI_VERSION >> 16) ||
-        (abi & 0xffffu) < (NDDEV_AUTH_V1_ABI_VERSION & 0xffffu)) {
-        std::cerr << "incompatible libnddev_auth_verify ABI version: " << abi << "\n";
+    const uint32_t abi = oxi::auth::verify::abi_version();
+    if ((abi >> 16) != (OXI_AUTH_VERIFY_V1_ABI_VERSION >> 16) ||
+        (abi & 0xffffu) < (OXI_AUTH_VERIFY_V1_ABI_VERSION & 0xffffu)) {
+        std::cerr << "incompatible liboxi_auth_verify ABI version: " << abi << "\n";
         return 1;
     }
 

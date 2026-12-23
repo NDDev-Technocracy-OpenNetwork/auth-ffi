@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use nddev_auth_verifier_core::KeySet;
+use oxi_auth_verify_core::KeySet;
 use thiserror::Error;
 use tokio::sync::watch;
 use tokio::time::{Instant, timeout};
@@ -148,7 +148,7 @@ impl<F: Fetch> KeySource<F> {
                 drop(state);
                 tracing::warn!(
                     name: "access_keys_not_loaded",
-                    target: "nddev_auth.keys",
+                    target: "oxi_auth_verify.keys",
                     error_category = "upstream",
                     "the keys for access tokens were not loaded: {problem}"
                 );

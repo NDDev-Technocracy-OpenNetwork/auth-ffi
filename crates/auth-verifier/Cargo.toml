@@ -1,5 +1,5 @@
 [package]
-name = "nddev-auth-verifier"
+name = "oxi-auth-verify"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,7 +12,7 @@ keywords = ["authentication", "jwt", "jwks", "ed25519", "axum"]
 exclude = ["tests/"]
 
 [lib]
-name = "nddev_auth_verifier"
+name = "oxi_auth_verify"
 path = "src/lib.rs"
 
 [lints]
@@ -24,7 +24,7 @@ axum = ["dep:axum", "dep:serde_json"]
 
 [dependencies]
 axum = { workspace = true, optional = true }
-nddev-auth-verifier-core = { version = "0.3.0", path = "../auth-verifier-core" }
+oxi-auth-verify-core = { version = "0.4.0", path = "../auth-verifier-core" }
 reqwest.workspace = true
 rustls.workspace = true
 rustls-pki-types.workspace = true

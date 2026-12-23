@@ -8,9 +8,9 @@ use ::aws_lc_rs::signature::{
 };
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use nddev_auth_verify::{
-    NDDEV_AUTH_STATUS_INVALID_TOKEN, NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE, NDDEV_AUTH_STATUS_OK,
-    nddev_auth_v1_close, nddev_auth_v1_open, nddev_auth_v1_refresh, nddev_auth_v1_verify,
+use oxi_auth_verify::{
+    OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN, OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE, OXI_AUTH_VERIFY_STATUS_OK,
+    oxi_auth_verify_v1_close, oxi_auth_verify_v1_open, oxi_auth_verify_v1_refresh, oxi_auth_verify_v1_verify,
 };
 use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair};
 use rustls::crypto::aws_lc_rs as rustls_aws_lc_rs;
@@ -298,7 +298,7 @@ fn verify_once(handle: u64, jwt: &str) -> (i32, Vec<u8>) {
     let mut out = vec![0u8; 4096];
     let mut written = 0usize;
     let st = unsafe {
-        nddev_auth_v1_verify(
+        oxi_auth_verify_v1_verify(
             handle,
             jwt.as_ptr(),
             jwt.len(),
@@ -349,8 +349,8 @@ fn real_https_jwks_fetch_etag_rotation_guards_and_hard_expiry() {
 
     let mut handle: u64 = 0;
     assert_eq!(
-        unsafe { nddev_auth_v1_open(policy.as_ptr(), policy.len(), &raw mut handle) },
-        NDDEV_AUTH_STATUS_OK
+        unsafe { oxi_auth_verify_v1_open(policy.as_ptr(), policy.len(), &raw mut handle) },
+        OXI_AUTH_VERIFY_STATUS_OK
     );
 
     let tok_k1 = sign_live_token("k1", &k1);
@@ -359,14 +359,14 @@ fn real_https_jwks_fetch_etag_rotation_guards_and_hard_expiry() {
     // Wait for initial HTTPS fetch using explicit rustls + aws-lc-rs to populate snapshot.
     assert!(
         wait_until(Duration::from_secs(5), || {
-            verify_once(handle, &tok_k1).0 == NDDEV_AUTH_STATUS_OK
+            verify_once(handle, &tok_k1).0 == OXI_AUTH_VERIFY_STATUS_OK
         }),
         "initial HTTPS JWKS fetch should succeed"
     );
 
     // Trigger explicit refresh -> server sees If-None-Match: "v1" and responds 304 Not Modified.
     let prev_nm = server.not_modified_hits.load(Ordering::SeqCst);
-    assert_eq!(nddev_auth_v1_refresh(handle), NDDEV_AUTH_STATUS_OK);
+    assert_eq!(oxi_auth_verify_v1_refresh(handle), OXI_AUTH_VERIFY_STATUS_OK);
     assert!(
         wait_until(Duration::from_secs(3), || {
             server.not_modified_hits.load(Ordering::SeqCst) > prev_nm
@@ -382,11 +382,11 @@ fn real_https_jwks_fetch_etag_rotation_guards_and_hard_expiry() {
     });
     assert_eq!(
         verify_once(handle, &tok_k2).0,
-        NDDEV_AUTH_STATUS_INVALID_TOKEN
+        OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN
     );
     assert!(
         wait_until(Duration::from_secs(5), || {
-            verify_once(handle, &tok_k2).0 == NDDEV_AUTH_STATUS_OK
+            verify_once(handle, &tok_k2).0 == OXI_AUTH_VERIFY_STATUS_OK
         }),
         "rotated k2 token should verify after background refresh"
     );
@@ -398,37 +398,37 @@ fn real_https_jwks_fetch_etag_rotation_guards_and_hard_expiry() {
         etag: "\"v2-conflict\"".to_owned(),
         body: jwks_json(2, &[("k_bad", &k_bad)]),
     });
-    assert_eq!(nddev_auth_v1_refresh(handle), NDDEV_AUTH_STATUS_OK);
+    assert_eq!(oxi_auth_verify_v1_refresh(handle), OXI_AUTH_VERIFY_STATUS_OK);
     assert!(wait_until(Duration::from_secs(3), || {
         server.hits.load(Ordering::SeqCst) > hits_before
     }));
     thread::sleep(Duration::from_millis(50));
-    assert_eq!(verify_once(handle, &tok_k2).0, NDDEV_AUTH_STATUS_OK);
+    assert_eq!(verify_once(handle, &tok_k2).0, OXI_AUTH_VERIFY_STATUS_OK);
 
     // 302 Redirect must NOT be followed and must NOT overwrite valid snapshot.
     let hits_before = server.hits.load(Ordering::SeqCst);
     server.set_response(MockResponse::Redirect {
         location: "https://127.0.0.1/other".to_owned(),
     });
-    assert_eq!(nddev_auth_v1_refresh(handle), NDDEV_AUTH_STATUS_OK);
+    assert_eq!(oxi_auth_verify_v1_refresh(handle), OXI_AUTH_VERIFY_STATUS_OK);
     assert!(wait_until(Duration::from_secs(3), || {
         server.hits.load(Ordering::SeqCst) > hits_before
     }));
     thread::sleep(Duration::from_millis(50));
-    assert_eq!(verify_once(handle, &tok_k2).0, NDDEV_AUTH_STATUS_OK);
+    assert_eq!(verify_once(handle, &tok_k2).0, OXI_AUTH_VERIFY_STATUS_OK);
 
     // Oversized JWKS body (> max_jwks_bytes=4096) must be aborted without overwriting snapshot.
     let hits_before = server.hits.load(Ordering::SeqCst);
     server.set_response(MockResponse::Oversized { size: 16_384 });
-    assert_eq!(nddev_auth_v1_refresh(handle), NDDEV_AUTH_STATUS_OK);
+    assert_eq!(oxi_auth_verify_v1_refresh(handle), OXI_AUTH_VERIFY_STATUS_OK);
     assert!(wait_until(Duration::from_secs(3), || {
         server.hits.load(Ordering::SeqCst) > hits_before
     }));
     thread::sleep(Duration::from_millis(50));
-    assert_eq!(verify_once(handle, &tok_k2).0, NDDEV_AUTH_STATUS_OK);
+    assert_eq!(verify_once(handle, &tok_k2).0, OXI_AUTH_VERIFY_STATUS_OK);
 
     // Clean close joins the worker thread when last URI handle closes.
-    assert_eq!(nddev_auth_v1_close(handle), NDDEV_AUTH_STATUS_OK);
+    assert_eq!(oxi_auth_verify_v1_close(handle), OXI_AUTH_VERIFY_STATUS_OK);
 
     // Now test hard-TTL expiry cutoff & clean worker re-initialization on a second open/close cycle!
     server.set_response(MockResponse::Ok {
@@ -448,23 +448,23 @@ fn real_https_jwks_fetch_etag_rotation_guards_and_hard_expiry() {
 
     let mut handle2: u64 = 0;
     assert_eq!(
-        unsafe { nddev_auth_v1_open(short_policy.as_ptr(), short_policy.len(), &raw mut handle2) },
-        NDDEV_AUTH_STATUS_OK
+        unsafe { oxi_auth_verify_v1_open(short_policy.as_ptr(), short_policy.len(), &raw mut handle2) },
+        OXI_AUTH_VERIFY_STATUS_OK
     );
     assert!(wait_until(Duration::from_secs(5), || {
-        verify_once(handle2, &tok_k1).0 == NDDEV_AUTH_STATUS_OK
+        verify_once(handle2, &tok_k1).0 == OXI_AUTH_VERIFY_STATUS_OK
     }));
 
     // Simulate outage: server returns 503; freshness must NOT be extended on error.
     server.set_response(MockResponse::ServerError);
     assert!(
         wait_until(Duration::from_secs(3), || {
-            verify_once(handle2, &tok_k1).0 == NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE
+            verify_once(handle2, &tok_k1).0 == OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE
         }),
         "hard-expired cache during server outage must return KEYSET_UNAVAILABLE"
     );
 
-    assert_eq!(nddev_auth_v1_close(handle2), NDDEV_AUTH_STATUS_OK);
+    assert_eq!(oxi_auth_verify_v1_close(handle2), OXI_AUTH_VERIFY_STATUS_OK);
     server.stop();
 }
 
@@ -478,8 +478,8 @@ fn open_with(server: &LocalHttpsJwksServer) -> u64 {
     })
     .to_string();
     let mut handle = 0;
-    let status = unsafe { nddev_auth_v1_open(policy.as_ptr(), policy.len(), &raw mut handle) };
-    assert_eq!(status, NDDEV_AUTH_STATUS_OK);
+    let status = unsafe { oxi_auth_verify_v1_open(policy.as_ptr(), policy.len(), &raw mut handle) };
+    assert_eq!(status, OXI_AUTH_VERIFY_STATUS_OK);
     handle
 }
 
@@ -505,7 +505,7 @@ fn a_flood_of_tokens_does_not_become_a_flood_of_downloads() {
     // 4, ... seconds.
     let mut server = LocalHttpsJwksServer::start(MockResponse::ServerError);
     let handle = open_with(&server);
-    let status = NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE;
+    let status = OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE;
     let requests = requests_during_a_flood(&server, handle, &good, status);
     assert!((1..=2).contains(&requests), "{requests} requests in two seconds");
 
@@ -517,17 +517,17 @@ fn a_flood_of_tokens_does_not_become_a_flood_of_downloads() {
     let before = server.hits.load(Ordering::SeqCst);
     assert!(wait_until(Duration::from_secs(10), || server.hits.load(Ordering::SeqCst) > before));
     assert!(wait_until(Duration::from_secs(2), || {
-        verify_once(handle, &good).0 == NDDEV_AUTH_STATUS_OK
+        verify_once(handle, &good).0 == OXI_AUTH_VERIFY_STATUS_OK
     }));
 
     // An unknown key id starts one download. It fails, and more tokens do not start another.
     server.set_response(MockResponse::ServerError);
-    let status = NDDEV_AUTH_STATUS_INVALID_TOKEN;
+    let status = OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN;
     let requests = requests_during_a_flood(&server, handle, &unknown, status);
     assert_eq!(requests, 1, "requests in two seconds");
-    assert_eq!(verify_once(handle, &good).0, NDDEV_AUTH_STATUS_OK, "the old keys stay in use");
+    assert_eq!(verify_once(handle, &good).0, OXI_AUTH_VERIFY_STATUS_OK, "the old keys stay in use");
 
-    assert_eq!(nddev_auth_v1_close(handle), NDDEV_AUTH_STATUS_OK);
+    assert_eq!(oxi_auth_verify_v1_close(handle), OXI_AUTH_VERIFY_STATUS_OK);
     server.stop();
 }
 
@@ -636,18 +636,18 @@ fn capture_wire_client_hello() -> Vec<u8> {
     let mut capture_handle = 0u64;
     assert_eq!(
         unsafe {
-            nddev_auth_v1_open(
+            oxi_auth_verify_v1_open(
                 capture_policy.as_ptr(),
                 capture_policy.len(),
                 &raw mut capture_handle,
             )
         },
-        NDDEV_AUTH_STATUS_OK
+        OXI_AUTH_VERIFY_STATUS_OK
     );
     let client_hello = hello_rx
         .recv_timeout(Duration::from_secs(5))
         .expect("received ClientHello");
-    assert_eq!(nddev_auth_v1_close(capture_handle), NDDEV_AUTH_STATUS_OK);
+    assert_eq!(oxi_auth_verify_v1_close(capture_handle), OXI_AUTH_VERIFY_STATUS_OK);
     capture_thread.join().expect("capture thread");
     client_hello
 }
@@ -671,7 +671,7 @@ fn refuses_tls_1_2_only_server_and_offers_tls_1_3_with_x25519mlkem768() {
     thread::sleep(Duration::from_millis(600));
     assert_eq!(
         verify_once(handle_12, &tok_ed).0,
-        NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE,
+        OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE,
         "TLS 1.2-only JWKS server must never be accepted"
     );
     assert_eq!(
@@ -679,7 +679,7 @@ fn refuses_tls_1_2_only_server_and_offers_tls_1_3_with_x25519mlkem768() {
         0,
         "HTTP request must never reach a TLS 1.2-only server"
     );
-    assert_eq!(nddev_auth_v1_close(handle_12), NDDEV_AUTH_STATUS_OK);
+    assert_eq!(oxi_auth_verify_v1_close(handle_12), OXI_AUTH_VERIFY_STATUS_OK);
     tls12_server.stop();
 
     // 2. Capture the wire ClientHello and prove TLS 1.3 only + X25519MLKEM768 (0x11ec).
@@ -715,10 +715,10 @@ fn refuses_tls_1_2_only_server_and_offers_tls_1_3_with_x25519mlkem768() {
     let tok_ml44 = sign_live_pqdsa_token("ML-DSA-44", "ml44-1", &ml44);
     let tok_ml65 = sign_live_pqdsa_token("ML-DSA-65", "ml65-1", &ml65);
     assert!(wait_until(Duration::from_secs(5), || {
-        verify_once(handle_13, &tok_ed).0 == NDDEV_AUTH_STATUS_OK
-            && verify_once(handle_13, &tok_ml44).0 == NDDEV_AUTH_STATUS_OK
-            && verify_once(handle_13, &tok_ml65).0 == NDDEV_AUTH_STATUS_OK
+        verify_once(handle_13, &tok_ed).0 == OXI_AUTH_VERIFY_STATUS_OK
+            && verify_once(handle_13, &tok_ml44).0 == OXI_AUTH_VERIFY_STATUS_OK
+            && verify_once(handle_13, &tok_ml65).0 == OXI_AUTH_VERIFY_STATUS_OK
     }));
-    assert_eq!(nddev_auth_v1_close(handle_13), NDDEV_AUTH_STATUS_OK);
+    assert_eq!(oxi_auth_verify_v1_close(handle_13), OXI_AUTH_VERIFY_STATUS_OK);
     tls13_server.stop();
 }

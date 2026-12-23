@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use nddev_auth_verifier_core::{AccessPolicy, PrincipalKind, Reason};
+use oxi_auth_verify_core::{AccessPolicy, PrincipalKind, Reason};
 use tokio::time::sleep;
 
 use super::*;
