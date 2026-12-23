@@ -9,6 +9,8 @@
 
 A verified token answers **who** is calling. It does not check application permissions and cannot tell whether a session was revoked a few seconds ago — see [Revocation](#revocation-auth_me_url) below.
 
+For a live request, use a fresh access token from your issuer. The [test vectors](../vectors/README.md) use a fixed `now` for reproducible tests. Their sample tokens can be outside the validity window on a live clock.
+
 ## 1. Install from a `.tgz` archive
 
 Run the command for your package manager in your project directory.
@@ -32,7 +34,6 @@ For offline builds, save the archive in your project's `vendor/` directory and u
 Create one `Verifier` for the process. Give it the JWKS address for **access tokens** — never the JWKS address for ID tokens.
 
 ```ts
-import { readFileSync } from "node:fs";
 import { KeysUnavailable, Refused, Verifier } from "oxi-auth-verify";
 
 const verifier = new Verifier({
@@ -40,10 +41,7 @@ const verifier = new Verifier({
   audience: process.env.AUTH_AUDIENCE!,
   allowed_principal_kinds: ["interactive", "service"],
   jwks_uri: process.env.AUTH_JWKS_URL!,
-  // Optional: custom PEM root CA for TLS 1.3 (otherwise AUTH_CA_CERT env var or system roots).
-  ...(process.env.AUTH_CA_CERT
-    ? { tls_ca_pem: readFileSync(process.env.AUTH_CA_CERT, "utf8") }
-    : {}),
+  // Optional AUTH_CA_CERT accepts a PEM file path or the PEM itself.
 });
 
 async function authenticate(token: string) {

@@ -16,6 +16,8 @@ An accepted token says **who** is calling. It does not say what the caller may d
 verifier cannot know that the session was revoked a minute ago. Enforce permissions and revocation
 in your application (see [Revocation](#revocation)).
 
+For a live request, use a fresh access token from your issuer. The [test vectors](../vectors/README.md) use a fixed `now` for reproducible tests. Their sample tokens can be outside the validity window on a live clock.
+
 ## 1. Install from a wheel
 
 In your project's Python 3.13+ virtual environment, install the release wheel directly.
@@ -56,21 +58,18 @@ verifier = Verifier(
 > **Use the access-token JWKS URL, never the ID-token JWKS URL.** Both sets share the same JSON
 > format, so a verifier cannot tell them apart.
 
-In synchronous code call `verifier.verify(token)`:
+Pass the access token from your request to this function. The sample returns only the identity on success.
 
 ```python
-try:
-    claims = verifier.verify(token)
-except Refused as refused:
-    # Log the contract reason for operators. Never send it back to the caller.
-    log.info("token refused: %s", refused.reason)
-    return 401, {"error": "invalid_token"}
-except KeysUnavailable:
-    # No usable keys yet or cached keys exceeded hard TTL: not a token refusal.
-    return 503, {"error": "keys_unavailable"}
-
-# claims.sub, claims.tenant_id, claims.place_id, claims.principal_kind,
-# claims.scopes, claims.amr, claims.cnf_jkt, claims.kid
+def authenticate(token: str):
+    try:
+        claims = verifier.verify(token)
+    except Refused as refused:
+        log.info("token refused: %s", refused.reason)
+        return 401, {"error": "invalid_token"}
+    except KeysUnavailable:
+        return 503, {"error": "keys_unavailable"}
+    return 200, {"sub": claims.sub, "principal_kind": claims.principal_kind}
 ```
 
 In asynchronous frameworks (FastAPI, Starlette, aiohttp), call `await verifier.verify_async(token)`

@@ -4,6 +4,8 @@ Verify `at+jwt` access tokens (Ed25519 and ML-DSA-44/65) locally in R without Op
 
 CI tests `oxiauthverify` on Linux x86_64 (`ubuntu-24.04`) with **R 4.6.2**. You need R 4.x, GNU make, and a C compiler (`gcc`) to compile the small `.Call` shim when installing the source tarball.
 
+For a live request, use a fresh access token from your issuer. The [test vectors](../vectors/README.md) use a fixed `now` for reproducible tests. Their sample tokens can be outside the validity window on a live clock.
+
 ## 1. Install in one command from a GitHub Release
 
 Each release publishes:
@@ -57,25 +59,31 @@ policy <- paste0(
   '"issuer":"https://issuer.example",',
   '"audience":"https://api.example",',
   '"allowed_principal_kinds":["interactive","service"],',
-  '"jwks_uri":"https://issuer.example/v1/auth/.well-known/jwks.json"',
+  '"jwks_uri":"https://issuer.example/.well-known/jwks.json"',
   '}'
 )
 
-verifier <- oxi_auth_verify_open(policy)
-on.exit(oxi_auth_verify_close(verifier), add = TRUE)
+check_token <- function(policy, token) {
+  verifier <- oxi_auth_verify_open(policy)
+  on.exit(oxi_auth_verify_close(verifier), add = TRUE)
 
-res <- oxi_auth_verify_verify(verifier, token)
-if (res$status == 0L) {
-  claims_json <- rawToChar(res$claims)
-  # Use sub, tenant_id, place_id, principal_kind from claims_json.
-} else if (res$status == 3L) {
-  # Key set unavailable (cold start or hard TTL expired): respond HTTP 503.
-} else {
-  # Log res$reason internally; never send res$reason back to the caller.
-  message("token refused: ", res$reason)
-  # Respond HTTP 401 with a generic error body such as {"error":"invalid_token"}.
+  res <- oxi_auth_verify_verify(verifier, token)
+  if (res$status == 0L) {
+    claims_json <- rawToChar(res$claims)
+    # Use sub, tenant_id, place_id, principal_kind from claims_json.
+  } else if (res$status == 3L) {
+    # Key set unavailable (cold start or hard TTL expired): respond HTTP 503.
+  } else {
+    # Log res$reason internally; never send res$reason back to the caller.
+    message("token refused: ", res$reason)
+    # Respond HTTP 401 with a generic error body such as {"error":"invalid_token"}.
+  }
 }
+
+check_token(policy, Sys.getenv("ACCESS_TOKEN"))
 ```
+
+Set `ACCESS_TOKEN` to a current token. A server should open the verifier once and reuse it across requests. While the initial keys load, report 503 and retry on a subsequent request.
 
 When the JWKS endpoint uses a private test root CA, pass its PEM contents in the policy's `tls_ca_pem` field (JSON-escaped). Keys are always fetched over **TLS 1.3 only** with `rustls` and AWS-LC.
 
@@ -90,7 +98,7 @@ When the JWKS endpoint uses a private test root CA, pass its PEM contents in the
 | `PORT` | No (default `8080`) | TCP port served on `127.0.0.1:$PORT`. |
 | `AUTH_ISSUER` | Yes | Expected `iss` claim (exact string match). |
 | `AUTH_AUDIENCE` | Yes | Expected `aud` claim (exact string match). |
-| `AUTH_JWKS_URL` | Yes | HTTPS TLS 1.3 JWKS URL (for example `https://127.0.0.1:8443/v1/auth/.well-known/jwks.json`). |
+| `AUTH_JWKS_URL` | Yes | HTTPS TLS 1.3 JWKS URL (for example `https://127.0.0.1:8443/.well-known/jwks.json`). |
 | `AUTH_CA_CERT` | No | Path to a trusted root CA PEM file for `AUTH_JWKS_URL` and `AUTH_ME_URL`. |
 | `AUTH_ME_URL` | No | Live session endpoint (for example `https://127.0.0.1:8443/v1/auth/me`) checked after local JWT verification. |
 
@@ -113,10 +121,10 @@ With `oxiauthverify` installed in your R library:
 PORT=8080 \
 AUTH_ISSUER="https://issuer.example" \
 AUTH_AUDIENCE="https://api.example" \
-AUTH_JWKS_URL="https://127.0.0.1:8443/v1/auth/.well-known/jwks.json" \
+AUTH_JWKS_URL="https://127.0.0.1:8443/.well-known/jwks.json" \
 AUTH_CA_CERT="/path/to/ca.pem" \
 AUTH_ME_URL="https://127.0.0.1:8443/v1/auth/me" \
-Rscript examples/r/protected_service.R
+Rscript /opt/oxi-auth-verify/examples/r/protected_service.R
 ```
 
 Or from a local checkout after staging `dist/`:

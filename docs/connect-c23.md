@@ -2,6 +2,8 @@
 
 Verify access tokens locally in C23 using `oxi_auth_verify.h` and `liboxi_auth_verify.so.1` (Ed25519 and ML-DSA-44/65 with AWS-LC, TLS 1.3 JWKS refresh, zero OpenSSL).
 
+For a live request, use a fresh access token from your issuer. The [test vectors](../vectors/README.md) use a fixed `now` for reproducible tests. Their sample tokens can be outside the validity window on a live clock.
+
 ## 1. Install from a release (no Rust required)
 
 Download and unpack the release archive for your platform in one command:
@@ -16,6 +18,7 @@ The unpacked directory contains both C23 and C++23 headers alongside the shared 
 
 ```text
 oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu/
+├── examples/c23/
 ├── include/
 │   ├── oxi_auth_verify.h
 │   └── oxi_auth_verify.hpp
@@ -33,15 +36,16 @@ DIST_DIR="$PWD/oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu"
 
 gcc -std=c23 -Wall -Wextra -Werror -pedantic -O2 \
   -I"$DIST_DIR/include" \
-  examples/c23/protected_service.c \
+  "$DIST_DIR/examples/c23/protected_service.c" \
   -o protected_service \
   -L"$DIST_DIR/lib" -loxi_auth_verify -Wl,-rpath,"$DIST_DIR/lib" -lpthread
 ```
 
-Or use the Makefile:
+The bundled Makefile builds the binary in the example directory. Copy it to your project before following the next steps.
 
 ```sh
-make -C examples/c23 DIST_DIR="$DIST_DIR"
+make -C "$DIST_DIR/examples/c23" DIST_DIR="$DIST_DIR"
+cp "$DIST_DIR/examples/c23/protected_service" .
 ```
 
 Verify that the resulting binary has zero OpenSSL dependencies:
@@ -67,7 +71,7 @@ On Linux, only `liboxi_auth_verify.so.1` and `libc.so.6` are listed (no `libssl`
 PORT=8080 \
 AUTH_ISSUER="https://issuer.example" \
 AUTH_AUDIENCE="https://api.example" \
-AUTH_JWKS_URL="https://issuer.example/v1/auth/.well-known/jwks.json" \
+AUTH_JWKS_URL="https://issuer.example/.well-known/jwks.json" \
 AUTH_CA_CERT="/path/to/ca.pem" \
 AUTH_ME_URL="https://issuer.example/v1/auth/me" \
 ./protected_service
@@ -122,10 +126,10 @@ When `oxi_auth_verify_v1_verify_with_reason` reports `OXI_AUTH_VERIFY_REASON_KEY
 
 ### Self-contained end-to-end check
 
-Run the built-in test harness (starts a local TLS 1.3 JWKS and `/v1/auth/me` server, tests valid/invalid tokens, session revocation, and key rotation):
+On Linux, use GNU Make, Python 3 and the OpenSSL CLI to test the unpacked archive with no account or live credentials. The test creates temporary keys and a local TLS server, checks valid and invalid tokens, revokes a session and rotates the signing key.
 
 ```sh
-make -C examples/c23 DIST_DIR="$DIST_DIR" test
+make -C "$DIST_DIR/examples/c23" DIST_DIR="$DIST_DIR" test
 ```
 
 ## Notes

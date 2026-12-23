@@ -2,6 +2,8 @@
 
 Verify access tokens in **Mojo 1.3** using `oxi_auth_verify.mojo` and the native C ABI shared library (`liboxi_auth_verify.so.1`). Keys are fetched over **TLS 1.3 only** with rustls and AWS-LC (`X25519MLKEM768`), with zero OpenSSL dependency and zero source checkout required.
 
+For a live request, use a fresh access token from your issuer. The [test vectors](../vectors/README.md) use a fixed `now` for reproducible tests. Their sample tokens can be outside the validity window on a live clock.
+
 ## 1. Install Mojo and the release archive
 
 Install Mojo 1.3.0 (the version tested in CI on Linux x86_64):
@@ -28,6 +30,7 @@ The extracted `oxi-auth-verify/` directory contains everything needed without cl
 Pass `-I oxi-auth-verify/mojo` to `mojo run` or `mojo build` so your project imports `oxi_auth_verify` directly from the extracted archive:
 
 ```mojo
+from std.os import getenv
 from oxi_auth_verify import (
     AuthVerifier,
     OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN,
@@ -37,6 +40,9 @@ from oxi_auth_verify import (
 
 
 def main() raises:
+    var token = getenv("ACCESS_TOKEN", "")
+    if token.byte_length() == 0:
+        raise Error("Set ACCESS_TOKEN to a current access token")
     var kinds = List[String]()
     kinds.append("interactive")
     kinds.append("service")
@@ -45,7 +51,7 @@ def main() raises:
         lib_path="oxi-auth-verify/lib/liboxi_auth_verify.so.1",
         issuer="https://issuer.example",
         audience="https://api.example",
-        jwks_uri="https://issuer.example/v1/auth/.well-known/jwks.json",
+        jwks_uri="https://issuer.example/.well-known/jwks.json",
         allowed_principal_kinds=kinds,
         # Optional: set `ca_cert_path="/path/to/ca.pem"` (or inline `tls_ca_pem=...`)
         # when using a private or local test TLS 1.3 root CA.
@@ -64,6 +70,8 @@ def main() raises:
 
     _ = verifier.close()
 ```
+
+Supply a current access token through `ACCESS_TOKEN` and replace the example issuer, audience and key URL. Key loading runs in the background. Reuse the same verifier across requests and return 503 until the first key set arrives. Section 3 includes a local test that supplies its own fresh tokens.
 
 You can also open a verifier with a full custom policy JSON string via `AuthVerifier(lib_path, policy_json)` (see [`README.md`](../README.md#policy) for all policy settings).
 
@@ -94,11 +102,11 @@ You can also open a verifier with a full custom policy JSON string via `AuthVeri
 PORT=8080 \
 AUTH_ISSUER="https://issuer.example" \
 AUTH_AUDIENCE="https://api.example" \
-AUTH_JWKS_URL="https://issuer.example/v1/auth/.well-known/jwks.json" \
+AUTH_JWKS_URL="https://issuer.example/.well-known/jwks.json" \
 AUTH_CA_CERT="/path/to/ca.pem" \
 AUTH_ME_URL="https://issuer.example/v1/auth/me" \
 OXI_AUTH_VERIFY_LIB="$PWD/oxi-auth-verify/lib/liboxi_auth_verify.so.1" \
-mojo run -I "$PWD/oxi-auth-verify/mojo" examples/mojo/protected_service.mojo
+mojo run -I "$PWD/oxi-auth-verify/mojo" oxi-auth-verify/examples/mojo/protected_service.mojo
 ```
 
 Check health and a protected call:
@@ -108,10 +116,10 @@ curl -fsS http://127.0.0.1:8080/healthz
 curl -fsS -H "Authorization: Bearer ${ACCESS_TOKEN}" http://127.0.0.1:8080/protected
 ```
 
-From a source checkout with a staged `dist/` (`cargo build --release -p oxi-auth-ffi && ./scripts/stage-artifacts.sh release dist`), you can run the full self-contained TLS 1.3 end-to-end test suite (JWKS fetch, bad tokens, hot key rotation, revocation, and local-only mode):
+Run the local TLS tests directly from the unpacked archive. They check key loading, refusals, rotation and revocation.
 
 ```sh
-make -C examples/mojo test
+make -C oxi-auth-verify/examples/mojo DIST_DIR="$PWD/oxi-auth-verify" test
 ```
 
 ## 4. Key rotation without restarting

@@ -4,6 +4,8 @@ Pure Go 1.27+ access token verifier with zero third-party dependencies. It imple
 
 An accepted token says **who** is calling. Roles, permissions, and immediate session revocation stay in your application and auth service.
 
+For a live request, use a fresh access token from your issuer. The [test vectors](../vectors/README.md) use a fixed `now` for reproducible tests. Their sample tokens can be outside the validity window on a live clock.
+
 ## 1. Install
 
 Requires Go 1.27 or newer. No C toolchain or third-party dependencies are needed:
@@ -44,16 +46,22 @@ func newVerifier(issuer, audience, jwksURL string, caPEM *string) (*authtoken.Ve
 	})
 }
 
+func refuse(w http.ResponseWriter, status int, body string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write([]byte(body))
+}
+
 func protect(verifier *authtoken.Verifier, next func(http.ResponseWriter, *http.Request, *authtoken.Claims)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		headers := r.Header.Values("Authorization")
 		if len(headers) != 1 {
-			http.Error(w, `{"error":"invalid_token"}`, http.StatusUnauthorized)
+			refuse(w, http.StatusUnauthorized, `{"error":"invalid_token"}`)
 			return
 		}
 		token, ok := strings.CutPrefix(headers[0], "Bearer ")
 		if !ok || token == "" || strings.ContainsAny(token, " \t\r\n") {
-			http.Error(w, `{"error":"invalid_token"}`, http.StatusUnauthorized)
+			refuse(w, http.StatusUnauthorized, `{"error":"invalid_token"}`)
 			return
 		}
 
@@ -61,14 +69,14 @@ func protect(verifier *authtoken.Verifier, next func(http.ResponseWriter, *http.
 		if err != nil {
 			if errors.Is(err, authtoken.ErrKeysUnavailable) {
 				// No usable keys yet; do not tell the caller the token is invalid.
-				http.Error(w, `{"error":"keys_unavailable"}`, http.StatusServiceUnavailable)
+				refuse(w, http.StatusServiceUnavailable, `{"error":"keys_unavailable"}`)
 				return
 			}
 			if refused, ok := errors.AsType[*authtoken.Refused](err); ok {
 				// Log the contract reason only; never return it to the caller and never log the token.
 				slog.Info("access token refused", "reason", refused.Reason)
 			}
-			http.Error(w, `{"error":"invalid_token"}`, http.StatusUnauthorized)
+			refuse(w, http.StatusUnauthorized, `{"error":"invalid_token"}`)
 			return
 		}
 

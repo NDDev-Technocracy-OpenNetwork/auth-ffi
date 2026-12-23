@@ -4,6 +4,8 @@ This guide shows how to add [`oxi_auth_verify`](../bindings/dart) to a Dart serv
 
 `oxi_auth_verify` is for servers and tools. Mobile and browser apps should not verify access tokens themselves.
 
+For a live request, use a fresh access token from your issuer. The [test vectors](../vectors/README.md) use a fixed `now` for reproducible tests. Their sample tokens can be outside the validity window on a live clock.
+
 ## 1. Install the package (one command)
 
 Requires Dart SDK 3.11 or newer. Add `oxi_auth_verify` directly from a release tag (`v0.4.0` or later `v0.4.x`):
@@ -39,7 +41,8 @@ Example on Linux x86_64:
 ```sh
 curl -fsSLO https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v0.4.0/oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu.tar.gz
 tar -xzf oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu.tar.gz
-export OXI_AUTH_VERIFY_LIB="$PWD/oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu/lib/liboxi_auth_verify.so.1"
+export DIST_DIR="$PWD/oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu"
+export OXI_AUTH_VERIFY_LIB="$DIST_DIR/lib/liboxi_auth_verify.so.1"
 ```
 
 When `libraryPath` is omitted from `AuthVerifier.open(policy)`, `oxi_auth_verify` locates the shared library in this order:
@@ -75,6 +78,21 @@ final verifier = AuthVerifier.open(
 );
 ```
 
+Call `verifier.verify(token)` with the access token from the request. On a cold start the first key download may still be in progress. Keep the verifier open for the next request and close it on server shutdown.
+
+```dart
+int statusFor(String token) {
+  try {
+    verifier.verify(token);
+    return 200;
+  } on TokenRefused {
+    return 401;
+  } on KeysUnavailable {
+    return 503;
+  }
+}
+```
+
 See the [policy reference](../README.md#policy) for optional tenant, place, clock-skew, and refresh settings. Any unknown or `null` field causes `AuthVerifier.open` to throw an `ArgumentError`.
 
 ## 4. Run the example protected service
@@ -96,25 +114,26 @@ See the [policy reference](../README.md#policy) for optional tenant, place, cloc
 ### Starting the service
 
 ```sh
-cd examples/dart
+cd "$DIST_DIR/examples/dart"
 dart pub get
 
 PORT=8080 \
 AUTH_ISSUER="https://auth.example.test" \
 AUTH_AUDIENCE="https://api.example.test" \
-AUTH_JWKS_URL="https://127.0.0.1:8443/v1/auth/.well-known/jwks.json" \
+AUTH_JWKS_URL="https://127.0.0.1:8443/.well-known/jwks.json" \
 AUTH_CA_CERT="/path/to/ca.pem" \
 AUTH_ME_URL="https://127.0.0.1:8443/v1/auth/me" \
-OXI_AUTH_VERIFY_LIB="/path/to/liboxi_auth_verify.so.1" \
 dart run bin/protected_service.dart
 ```
 
 To compile a standalone native binary and place the library beside it:
 
 ```sh
-cd examples/dart
+cd "$DIST_DIR/examples/dart"
+dart pub get
+mkdir -p build
 dart compile exe bin/protected_service.dart -o build/protected_service
-cp /path/to/liboxi_auth_verify.so.1 build/
+cp "$OXI_AUTH_VERIFY_LIB" build/
 ```
 
 ### Endpoints

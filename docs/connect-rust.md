@@ -4,6 +4,8 @@ Use `oxi-auth-verify` to verify access tokens in a Rust service without a databa
 
 If you only want offline verification with your own key transport and zero network dependencies, use `oxi-auth-verify-core` directly.
 
+For a live request, use a fresh access token from your issuer. The [test vectors](../vectors/README.md) use a fixed `now` for reproducible tests. Their sample tokens can be outside the validity window on a live clock.
+
 ## Installation
 
 Neither crate is published on crates.io. Depend on a release tag directly, or download `oxi-auth-verify-*.crate` and `oxi-auth-verify-core-*.crate` from [GitHub Releases](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases) and verify their hashes against `SHA256SUMS.txt`.
