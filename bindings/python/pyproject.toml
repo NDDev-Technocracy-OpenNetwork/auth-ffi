@@ -1,0 +1,49 @@
+[project]
+name = "oxi-auth-verify"
+version = "0.4.0"
+description = "Verifies Ed25519 and ML-DSA access tokens"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.13"
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Topic :: Security :: Cryptography",
+  "Typing :: Typed",
+]
+dependencies = ["pynacl>=1.6.2,<2"]
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "ruff==0.17.8", "ty==1.5.0"]
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"
+
+[tool.uv]
+exclude-newer = "3 days"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+  "ANN", "B", "BLE", "C4", "D", "E", "F", "I", "PERF", "PL", "PTH", "RET", "RUF", "S", "SIM", "UP", "W",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert, count, and take whatever JSON brings. Their names say what they check.
+"tests/*" = ["ANN401", "D", "PLR2004", "S101", "S310", "S603", "S607"]
+
+[tool.pytest.ini_options]
+addopts = "-q -W error"
+
+[tool.ty.terminal]
+error-on-warning = true
