@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Signed version tag to rebuild from main (empty for a dry run)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -14,7 +19,46 @@ env:
   R_DEB_SHA256: 9cd22ded77ab8097a939ef4d8205f23404657879b30ef6ab8ceaedbb761bc4d7
 
 jobs:
+  source:
+    runs-on: ubuntu-24.04
+    outputs:
+      name: ${{ steps.resolve.outputs.name }}
+      commit: ${{ steps.resolve.outputs.commit }}
+      tag: ${{ steps.resolve.outputs.tag }}
+    steps:
+      - name: Resolve the signed tag to its original commit
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ -z "$INPUT_TAG" ]]
+            tag="$GITHUB_REF_NAME"
+          elif [[ -n "$INPUT_TAG" ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main ]]
+            tag="$INPUT_TAG"
+          else
+            echo "name=dry-run-$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          repo="repos/$GITHUB_REPOSITORY"
+          object=$(gh api "$repo/git/ref/tags/$tag" --jq 'select(.object.type == "tag") | .object.sha')
+          [[ "$object" =~ ^[0-9a-f]{40}$ ]]
+          commit=$(gh api "$repo/git/tags/$object" | jq -er --arg tag "$tag" '
+            select(.tag == $tag and .verification.verified == true and
+                   .verification.reason == "valid" and .object.type == "commit") | .object.sha')
+          [[ "$GITHUB_REF_TYPE" != tag || "$commit" == "$GITHUB_SHA" ]]
+          gh api "$repo/compare/$commit...main" | jq -e --arg sha "$commit" '.merge_base_commit.sha == $sha'
+          printf 'name=%s\ncommit=%s\ntag=%s\n' "$tag" "$commit" "$object" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: source
+    env:
+      RELEASE_NAME: ${{ needs.source.outputs.name }}
     name: Build Release (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -37,12 +81,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.source.outputs.commit }}
           persist-credentials: false
 
       - name: Check that the tag and the version agree
-        if: github.ref_type == 'tag'
+        if: needs.source.outputs.tag != ''
         shell: bash
-        run: test "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)" = "${GITHUB_REF_NAME}"
+        run: test "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)" = "${RELEASE_NAME}"
 
       - name: Test workspace
         run: |
@@ -56,7 +101,7 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          TAG="${GITHUB_REF_NAME//\//-}"
+          TAG="${RELEASE_NAME//\//-}"
           PKG_DIR="oxi-auth-verify-${TAG}-${{ matrix.target }}"
           ./scripts/stage-artifacts.sh release "${PKG_DIR}"
           cmp -s include/oxi_auth_verify.h "${PKG_DIR}/include/oxi_auth_verify.h"
@@ -79,8 +124,8 @@ jobs:
             fi
             make -C bindings/c23 CC=clang DIST_DIR="${ABS_PKG_DIR}" clean test
             make -C bindings/cpp23 CXX=clang++ DIST_DIR="${ABS_PKG_DIR}" clean test
-            make -C "${ABS_PKG_DIR}/examples/c23" CC=clang DIST_DIR="${ABS_PKG_DIR}" clean all
-            make -C "${ABS_PKG_DIR}/examples/cpp23" CXX=clang++ DIST_DIR="${ABS_PKG_DIR}" clean all
+            make -C "${ABS_PKG_DIR}/examples/c23" CC="clang -D_DARWIN_C_SOURCE" DIST_DIR="${ABS_PKG_DIR}" clean all
+            make -C "${ABS_PKG_DIR}/examples/cpp23" CXX="clang++ -D_DARWIN_C_SOURCE" DIST_DIR="${ABS_PKG_DIR}" clean all
           else
             readelf -d "${PKG_DIR}/lib/liboxi_auth_verify.so.1"
             if readelf -d "${PKG_DIR}/lib/liboxi_auth_verify.so.1" | grep -Ei 'libssl|libcrypto'; then
@@ -98,7 +143,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $tag = $env:GITHUB_REF_NAME -replace "/", "-"
+          $tag = $env:RELEASE_NAME -replace "/", "-"
           $pkgDir = "oxi-auth-verify-${tag}-${{ matrix.target }}"
           New-Item -ItemType Directory -Force -Path "$pkgDir/include", "$pkgDir/lib", "$pkgDir/mojo", "release-assets" | Out-Null
           Copy-Item include/oxi_auth_verify.h "$pkgDir/include/oxi_auth_verify.h"
@@ -158,7 +203,7 @@ jobs:
           cp "${CARGO_TARGET_DIR:-target}/package/oxi-auth-verify-core-${VERSION}.crate" release-assets/
           cp "${CARGO_TARGET_DIR:-target}/package/oxi-auth-verify-${VERSION}.crate" release-assets/
           cp "${CARGO_TARGET_DIR:-target}/package/nddev-auth-verifier-core-${VERSION}.crate" release-assets/
-          ./scripts/check-no-rule-switch.sh "oxi-auth-verify-${GITHUB_REF_NAME//\//-}-${{ matrix.target }}/lib/liboxi_auth_verify.so.1"
+          ./scripts/check-no-rule-switch.sh "oxi-auth-verify-${RELEASE_NAME//\//-}-${{ matrix.target }}/lib/liboxi_auth_verify.so.1"
 
       - name: Install R
         if: matrix.target == 'x86_64-unknown-linux-gnu'
@@ -176,7 +221,7 @@ jobs:
           ROOT_DIR="$(pwd)"
           VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
           grep -Fxq "Version: ${VERSION}" bindings/r/DESCRIPTION
-          TAG="${GITHUB_REF_NAME//\//-}"
+          TAG="${RELEASE_NAME//\//-}"
           ABS_PKG_DIR="${ROOT_DIR}/oxi-auth-verify-${TAG}-${{ matrix.target }}"
           R_WORK="$(mktemp -d)"
           (cd "${R_WORK}" && R CMD build "${ROOT_DIR}/bindings/r")
@@ -224,8 +269,12 @@ jobs:
 
   publish:
     name: Attest and Publish GitHub Release
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [source, build]
+    if: needs.source.outputs.tag != ''
+    env:
+      RELEASE_NAME: ${{ needs.source.outputs.name }}
+      SOURCE_COMMIT: ${{ needs.source.outputs.commit }}
+      TAG_OBJECT: ${{ needs.source.outputs.tag }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -235,6 +284,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.source.outputs.commit }}
           persist-credentials: false
 
       - name: Download all target artifacts
@@ -247,6 +297,9 @@ jobs:
       - name: Copy standalone headers and generate SHA-256 checksums
         run: |
           VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          jq -n '{tag: env.RELEASE_NAME, tag_object: env.TAG_OBJECT, commit: env.SOURCE_COMMIT,
+            workflow_commit: env.GITHUB_SHA}' > release-bundle/SOURCE.json
           cp include/oxi_auth_verify.h release-bundle/oxi_auth_verify.h
           cp include/nddev_auth.h release-bundle/nddev_auth.h
           cp bindings/cpp23/include/oxi_auth_verify.hpp release-bundle/oxi_auth_verify.hpp
@@ -254,6 +307,7 @@ jobs:
           (
             cd release-bundle
             sha256sum \
+              SOURCE.json \
               oxi-auth-verify-*.tar.gz \
               oxi-auth-verify-*.zip \
               "oxi-auth-verify-core-${VERSION}.crate" \
@@ -280,8 +334,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # The part of CHANGELOG.md about this version.
-          awk -v version="${GITHUB_REF_NAME#v}" '/^## /{on = ($2 == version); next} on' CHANGELOG.md > release-notes.md
+          awk -v version="${RELEASE_NAME#v}" '/^## /{on = ($2 == version); next} on' CHANGELOG.md > release-notes.md
           test -s release-notes.md
-          gh release create "${GITHUB_REF_NAME}" release-bundle/* \
-            --title "${GITHUB_REF_NAME}" \
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_NAME" |
+            jq -e '.object.type == "tag" and .object.sha == env.TAG_OBJECT'
+          printf '\nBuilt from signed tag %s (%s). SOURCE.json records both the source and the workflow revision.\n' \
+            "$RELEASE_NAME" "$SOURCE_COMMIT" >> release-notes.md
+          gh release create "${RELEASE_NAME}" release-bundle/* --verify-tag \
+            --title "${RELEASE_NAME}" \
             --notes-file release-notes.md

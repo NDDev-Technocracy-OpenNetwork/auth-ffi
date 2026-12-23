@@ -172,6 +172,8 @@ jobs:
             fi
             make -C bindings/c23 CC=clang test
             make -C bindings/cpp23 CXX=clang++ test
+            make -C examples/c23 CC=clang clean all
+            make -C examples/cpp23 CXX=clang++ clean all
           else
             readelf -d dist/lib/liboxi_auth_verify.so.1
             if readelf -d dist/lib/liboxi_auth_verify.so.1 | grep -Ei 'libssl|libcrypto'; then
