@@ -41,7 +41,9 @@ jobs:
         run: test "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)" = "${GITHUB_REF_NAME}"
 
       - name: Test workspace
-        run: cargo test --workspace --locked
+        run: |
+          cargo test --workspace --all-features --locked
+          cargo test --manifest-path examples/rust/Cargo.toml --locked
 
       - name: Build release cdylib
         run: cargo build --release -p nddev-auth-ffi --locked
@@ -125,12 +127,13 @@ jobs:
 
           Compress-Archive -Path $pkgDir -DestinationPath "release-assets/${pkgDir}.zip"
 
-      # The same file for every platform, so one of them is enough.
-      - name: Package the verifier crate
+      # The same files for every platform, so one of them is enough.
+      - name: Package the verifier crates
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |
-          cargo package -p nddev-auth-verifier-core --locked
+          cargo package -p nddev-auth-verifier-core -p nddev-auth-verifier --locked
           cp "${CARGO_TARGET_DIR:-target}"/package/nddev-auth-verifier-core-*.crate release-assets/
+          cp "${CARGO_TARGET_DIR:-target}"/package/nddev-auth-verifier-*.crate release-assets/
           ./scripts/check-no-rule-switch.sh "auth-ffi-${GITHUB_REF_NAME//\//-}-${{ matrix.target }}/lib/libnddev_auth_verify.so.1"
 
       - name: Upload target archive
@@ -165,7 +168,7 @@ jobs:
       - name: Copy standalone C23 header and generate SHA-256 checksums
         run: |
           cp include/nddev_auth.h release-bundle/nddev_auth.h
-          (cd release-bundle && sha256sum auth-ffi-* nddev-auth-verifier-core-*.crate nddev_auth.h > SHA256SUMS.txt)
+          (cd release-bundle && sha256sum auth-ffi-* nddev-auth-verifier-core-*.crate nddev-auth-verifier-*.crate nddev_auth.h > SHA256SUMS.txt)
           cat release-bundle/SHA256SUMS.txt
 
       - name: Attest build provenance

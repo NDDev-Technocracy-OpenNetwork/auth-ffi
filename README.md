@@ -1,6 +1,6 @@
 # auth-ffi
 
-Checks access tokens and says **who** is calling: which person or service, in which organization and at which place. For **Rust**, **C23**, **C++23**, **R**, **Mojo** and **Dart**.
+Access-token verifier for nine languages — some through the shared native library, some written directly in the language itself. Checks an access token and says **who** is calling: which person or service, in which organization and at which place.
 
 It does not say what the caller may do, and it cannot know that a token was revoked. Roles, permissions and revocation stay in your application.
 
@@ -13,7 +13,7 @@ It does not say what the caller may do, and it cannot know that a token was revo
 
 | Language | Where | Tested in CI on |
 | --- | --- | --- |
-| Rust | [`crates/auth-verifier-core/`](crates/auth-verifier-core) | Linux x86_64 and ARM, macOS, Windows |
+| Rust | [`crates/auth-verifier/`](crates/auth-verifier), [`crates/auth-verifier-core/`](crates/auth-verifier-core), [`examples/rust/`](examples/rust) | Linux x86_64 and ARM, macOS, Windows |
 | C23, C++23 | [`include/`](include), [`bindings/cpp23/`](bindings/cpp23) | Linux x86_64 and ARM, macOS, Windows |
 | Dart 3.14.5 | [`bindings/dart/`](bindings/dart) | Linux x86_64 and ARM, macOS, Windows |
 | R 4.6.2 | [`bindings/r/`](bindings/r) | Linux x86_64 |
@@ -139,13 +139,27 @@ A verifier with only `static_jwks` starts no threads. With `jwks_uri`, all verif
 
 ## Rust
 
-`nddev-auth-verifier-core` is not on crates.io. Take the `.crate` file from a [release](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases), or use the tag:
+See [`docs/connect-rust.md`](docs/connect-rust.md) for the full integration guide and [`examples/rust/`](examples/rust) for a runnable Axum service.
+
+Neither crate is on crates.io. Take the `.crate` files from a [release](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases), or depend on a tag:
 
 ```toml
+# High-level async verifier: strict TLS 1.3 + X25519MLKEM768 JWKS refresh, DPoP Bearer protection, optional Axum extractor
+nddev-auth-verifier = { git = "https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi", tag = "v0.3.0", features = ["axum"] }
+
+# Or the zero-network pure-Rust core directly
 nddev-auth-verifier-core = { git = "https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi", tag = "v0.3.0" }
 ```
 
-It has no network and no unsafe code. Keys come from a function, so they can live anywhere:
+With `nddev-auth-verifier`, keys are downloaded on demand over TLS 1.3 (`X25519MLKEM768`) and refreshed in the background:
+
+```rust
+let policy = AccessPolicy::new(issuer, audience, &[PrincipalKind::Interactive])?;
+let verifier = TokenVerifier::new("https://issuer.example/.well-known/jwks.json", policy)?;
+let caller = verifier.verify_bearer(token).await?;
+```
+
+With `nddev-auth-verifier-core`, there is no network and no unsafe code. Keys come from a function, so they can live anywhere:
 
 ```rust
 let keys = KeySet::from_json(jwks)?;
@@ -157,9 +171,12 @@ let caller = verify_access_token(token, &policy, |kid| keys.get(kid), now)?;
 
 ## Repository Layout
 
-- `crates/auth-verifier-core/` — `#![forbid(unsafe_code)]` pure-Rust verifier core
+- `crates/auth-verifier-core/` — `#![forbid(unsafe_code)]` pure-Rust verifier core (`EdDSA`/`Ed25519`, `ML-DSA-44`, `ML-DSA-65`)
+- `crates/auth-verifier/` — `#![forbid(unsafe_code)]` async Rust verifier (`nddev-auth-verifier`): strict TLS 1.3 + `X25519MLKEM768` JWKS refresh, `TokenVerifier`, `DPoP` `cnf_jkt` Bearer rejection, optional Axum `LocalJwksPrincipal`
 - `crates/auth-ffi/` — Thin C-ABI `cdylib` + `rlib`, handle registry, lock-free snapshot reader, lazy AWS-LC HTTPS refresher
+- `examples/rust/` — Minimal Axum service wired with the 6-env contract (`PORT`, `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL`, `AUTH_CA_CERT`, `AUTH_ME_URL`)
 - `docs/access-token.md` — The access token contract
+- `docs/connect-rust.md` — Rust integration guide (`TokenVerifier`, `LocalJwksPrincipal`, key rotation, revocation)
 - `vectors/` — Test tokens for that contract, for verifiers in any language
 - `crates/auth-vectors/` — The program that writes the test tokens
 - `crates/auth-rule-switch/` — Test only: removes every rule of the verifier once and checks that the test tokens notice
@@ -173,9 +190,10 @@ let caller = verify_access_token(token, &policy, |kid| keys.get(kid), now)?;
 ## Building & Testing Locally
 
 ```sh
-# Rust unit, conformance, header-sync, FFI contract, and real local TLS 1.3 HTTPS tests
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+# Rust unit, conformance, header-sync, FFI, verifier, example, and real local TLS 1.3 HTTPS tests
+cargo test --workspace --all-features --locked
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo test --manifest-path examples/rust/Cargo.toml --locked
 
 # Build cdylib and stage SONAME/versioned layout
 cargo build --release -p nddev-auth-ffi
