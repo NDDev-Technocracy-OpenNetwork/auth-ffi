@@ -8,7 +8,7 @@ For a live request, use a fresh access token from your issuer. The [test vectors
 
 ## Installation
 
-Neither crate is published on crates.io. Depend on a release tag directly, or download `oxi-auth-verify-*.crate` and `oxi-auth-verify-core-*.crate` from [GitHub Releases](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases) and verify their hashes against `SHA256SUMS.txt`.
+Use a current stable Rust toolchain (edition 2024, minimum declared version 1.85), a C compiler, CMake and pkg-config. Use the Git tag for dependencies. Neither crate is published on crates.io.
 
 For a new Axum project, run `cargo new --bin protected-service`, then add the following entries under `[dependencies]` in `protected-service/Cargo.toml`.
 
@@ -25,6 +25,13 @@ Without Axum (any async runtime on Tokio):
 ```toml
 [dependencies]
 oxi-auth-verify = { git = "https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify", tag = "v0.4.0" }
+```
+
+For the [offline verifier](../crates/auth-verifier-core/README.md), add only the core crate.
+
+```toml
+[dependencies]
+oxi-auth-verify-core = { git = "https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify", tag = "v0.4.0" }
 ```
 
 ### Upgrading the offline verifier from 0.3.0
@@ -157,6 +164,13 @@ Set `AUTH_ISSUER`, `AUTH_AUDIENCE` and `AUTH_JWKS_URL` as described below. Run `
 For tests against the bundled vectors, use `verifier.with_clock(move || now)` with the `i64` timestamp from `tokens.json`. Keep the real clock in a running service.
 
 ## Example Service
+
+The following service and test commands use the full source checkout. Run them from the repository root after setting your issuer, audience and endpoint URLs. For private CAs, set `AUTH_CA_CERT` to a trusted PEM file.
+
+```sh
+git clone --depth 1 --branch v0.4.0 https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify.git
+cd oxi-auth-verify
+```
 
 [`examples/rust/`](../examples/rust) is a complete, minimal Axum service implementing the standard 6-environment-variable contract:
 

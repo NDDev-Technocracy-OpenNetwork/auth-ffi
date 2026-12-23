@@ -8,7 +8,7 @@ For a live request, use a fresh access token from your issuer. The [test vectors
 
 ## 1. Install
 
-Requires Go 1.27 or newer. No C toolchain or third-party dependencies are needed:
+Use Go 1.27 or newer. In a new directory, run `go mod init example.com/protected-service` first. Inside a Go module, install the release with one command.
 
 ```sh
 go get github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/bindings/go@v0.4.0
@@ -125,7 +125,7 @@ On success, `*authtoken.Claims` contains the verified contract fields:
 Recommended zero-downtime rotation (works identically for Ed25519-to-Ed25519 and Ed25519-to-ML-DSA-44/65 migration):
 
 1. Publish the new public key (`OKP` or `AKP`) alongside the current key under a new `kid` and bump `generation`.
-2. Wait at least `JWKSRefreshIntervalSecs` so running verifiers pick up the new key in the background.
+2. After `JWKSRefreshIntervalSecs`, send a request with a current token to each service to trigger the background fetch. Confirm the new key set has loaded before switching.
 3. Switch the issuer to sign new access tokens with the new key. Both old and new tokens verify during the overlap window.
 4. Once all tokens signed by the old key have expired, remove the old key from the JWKS and bump `generation` again.
 
@@ -140,6 +140,13 @@ A signed access token remains cryptographically valid until `exp`, even if the u
    - Network failure or `5xx` -> fail closed with HTTP `503`.
 
 ## 5. Runnable example service
+
+The following service and test commands use the full source checkout. Run them from the repository root after setting your issuer, audience and endpoint URLs. For private CAs, set `AUTH_CA_CERT` to a trusted PEM file.
+
+```sh
+git clone --depth 1 --branch v0.4.0 https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify.git
+cd oxi-auth-verify
+```
 
 [`examples/go/`](../examples/go/) is a complete `net/http` mini-service implementing the 6-env contract with local verification, hot JWKS rotation, custom TLS 1.3 CA support, and optional `AUTH_ME_URL` revocation checks.
 
@@ -164,7 +171,6 @@ PORT=8080 \
 AUTH_ISSUER="https://issuer.example" \
 AUTH_AUDIENCE="https://api.example" \
 AUTH_JWKS_URL="https://issuer.example/.well-known/jwks.json" \
-AUTH_CA_CERT="/path/to/ca.pem" \
 AUTH_ME_URL="https://issuer.example/v1/auth/me" \
   go -C examples/go run .
 ```

@@ -20,7 +20,7 @@ For a live request, use a fresh access token from your issuer. The [test vectors
 
 ## 1. Install from a wheel
 
-In your project's Python 3.13+ virtual environment, install the release wheel directly.
+Use Python 3.13+ and `uv`. In an empty project, run `uv venv --python 3.13` first. Install the release wheel into that environment.
 
 ```sh
 uv pip install https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v0.4.0/oxi_auth_verify-0.4.0-py3-none-any.whl
@@ -114,7 +114,7 @@ For zero-downtime key rotation (including Ed25519 to ML-DSA-44 / ML-DSA-65 migra
 
 1. Publish the new key alongside the existing key in the JWKS under a new `kid` (incrementing
    `generation` if used).
-2. Wait at least `jwks_refresh_interval_secs` so verifiers fetch the overlap set in the background.
+2. After `jwks_refresh_interval_secs`, verify a current token on each instance to trigger a background refresh. Confirm the new key set has loaded.
 3. Switch the issuer to sign new tokens with the new key.
 4. Once all tokens signed by the old key have expired, remove the old key from the JWKS.
 
@@ -133,6 +133,13 @@ endpoint over TLS 1.3:
    closed with `503` if the check itself fails.
 
 ## 5. Runnable example service
+
+The following service and test commands use the full source checkout. Run them from the repository root after setting your issuer, audience and endpoint URLs. For private CAs, set `AUTH_CA_CERT` to a trusted PEM file.
+
+```sh
+git clone --depth 1 --branch v0.4.0 https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify.git
+cd oxi-auth-verify
+```
 
 [`examples/python/protected_service.py`](../examples/python/protected_service.py) is a minimal
 standard-library `http.server` service implementing the 6-environment-variable contract:
@@ -159,8 +166,7 @@ PORT=8080 \
 AUTH_ISSUER=https://issuer.example.test \
 AUTH_AUDIENCE=https://api.example.test \
 AUTH_JWKS_URL=https://issuer.example.test/.well-known/jwks.json \
-AUTH_CA_CERT=/path/to/ca.pem \
-AUTH_ME_URL=https://issuer.example.test/v1/me \
+AUTH_ME_URL=https://issuer.example.test/v1/auth/me \
 uv run --project bindings/python python examples/python/protected_service.py
 ```
 
@@ -172,6 +178,7 @@ uv run pytest
 uv run ruff check .
 uv run ty check
 uv build --wheel
+cd ../..
 ```
 
 Run the end-to-end service integration test (local TLS 1.3 JWKS, `AUTH_ME_URL` revocation, hot key
