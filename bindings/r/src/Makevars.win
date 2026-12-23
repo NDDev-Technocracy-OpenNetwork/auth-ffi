@@ -1,3 +1,3 @@
-NDDEV_AUTH_PREFIX ?= ../../../dist
-PKG_CPPFLAGS = -I"$(NDDEV_AUTH_PREFIX)/include"
-PKG_LIBS = -L"$(NDDEV_AUTH_PREFIX)/lib" -lnddev_auth_verify.dll
+OXI_AUTH_VERIFY_PREFIX ?= $(if $(NDDEV_AUTH_PREFIX),$(NDDEV_AUTH_PREFIX),../../../dist)
+PKG_CPPFLAGS = -I"$(OXI_AUTH_VERIFY_PREFIX)/include"
+PKG_LIBS = -L"$(OXI_AUTH_VERIFY_PREFIX)/lib" -loxi_auth_verify.dll

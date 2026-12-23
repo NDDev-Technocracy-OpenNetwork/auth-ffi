@@ -1,5 +1,5 @@
-name: nddev_auth_example
-description: Example protected HTTP service verifying access tokens with nddev_auth.
+name: oxi_auth_verify_example
+description: Example protected HTTP service verifying access tokens with oxi_auth_verify.
 version: 0.1.0
 publish_to: none
 
@@ -7,7 +7,7 @@ environment:
   sdk: ^3.11.0
 
 dependencies:
-  nddev_auth:
+  oxi_auth_verify:
     path: ../../bindings/dart
 
 dev_dependencies:

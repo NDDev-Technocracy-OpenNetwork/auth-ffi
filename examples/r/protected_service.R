@@ -1,7 +1,7 @@
 #!/usr/bin/env Rscript
 # SPDX-License-Identifier: Apache-2.0
 #
-# Compact base-R HTTP/1.1 service protected by nddevauth (zero CRAN packages).
+# Compact base-R HTTP/1.1 service protected by oxiauthverify (zero CRAN packages).
 #
 # Environment variables:
 #   PORT           TCP port on 127.0.0.1:$PORT (default: 8080)
@@ -11,11 +11,11 @@
 #   AUTH_CA_CERT   Optional path to trusted root CA PEM file
 #   AUTH_ME_URL    Optional GET URL for live session revocation checks
 
-suppressPackageStartupMessages(library(nddevauth))
+suppressPackageStartupMessages(library(oxiauthverify))
 
-NDDEV_STATUS_OK <- 0L
-NDDEV_STATUS_KEYSET_UNAVAILABLE <- 3L
-NDDEV_STATUS_INVALID_TOKEN <- 4L
+OXI_STATUS_OK <- 0L
+OXI_STATUS_KEYSET_UNAVAILABLE <- 3L
+OXI_STATUS_INVALID_TOKEN <- 4L
 
 log_err <- function(...) {
   cat(sprintf("%s\n", paste0(..., collapse = "")), file = stderr())
@@ -278,7 +278,7 @@ open_https_verifier <- function(issuer, audience, jwks_url, ca_cert_path = "") {
     fields <- c(fields, sprintf("\"tls_ca_pem\":%s", json_quote(ca_pem)))
   }
   policy_json <- paste0("{", paste0(fields, collapse = ","), "}")
-  nddev_auth_open(policy_json)
+  oxi_auth_verify_open(policy_json)
 }
 
 new_refresh_limiter <- function(capacity = 5.0, refill_interval_sec = 5.0) {
@@ -306,26 +306,26 @@ consume_refresh_token <- function(limiter) {
 }
 
 verify_token_with_refresh <- function(verifier, token, limiter) {
-  res <- nddev_auth_verify(verifier, token)
+  res <- oxi_auth_verify_verify(verifier, token)
 
   # Cold start: wait briefly for the initial background JWKS download.
-  if (identical(res$status, NDDEV_STATUS_KEYSET_UNAVAILABLE)) {
+  if (identical(res$status, OXI_STATUS_KEYSET_UNAVAILABLE)) {
     for (delay in c(0.02, 0.03, 0.05, 0.1, 0.15, 0.25, 0.4, 0.5, 0.5, 0.5)) {
       Sys.sleep(delay)
-      res <- nddev_auth_verify(verifier, token)
-      if (!identical(res$status, NDDEV_STATUS_KEYSET_UNAVAILABLE)) break
+      res <- oxi_auth_verify_verify(verifier, token)
+      if (!identical(res$status, OXI_STATUS_KEYSET_UNAVAILABLE)) break
     }
   }
 
   # Hot key rotation: when an unknown kid appears, trigger a rate-limited background
   # JWKS refresh and retry briefly so rotated keys succeed without a service restart.
-  if (identical(res$status, NDDEV_STATUS_INVALID_TOKEN) && identical(res$reason, "key_unknown")) {
+  if (identical(res$status, OXI_STATUS_INVALID_TOKEN) && identical(res$reason, "key_unknown")) {
     if (consume_refresh_token(limiter)) {
-      nddev_auth_refresh(verifier)
+      oxi_auth_verify_refresh(verifier)
       for (delay in c(0.02, 0.03, 0.05, 0.1, 0.15, 0.2, 0.2, 0.25)) {
         Sys.sleep(delay)
-        res <- nddev_auth_verify(verifier, token)
-        if (!identical(res$status, NDDEV_STATUS_INVALID_TOKEN) ||
+        res <- oxi_auth_verify_verify(verifier, token)
+        if (!identical(res$status, OXI_STATUS_INVALID_TOKEN) ||
             !identical(res$reason, "key_unknown")) {
           break
         }
@@ -516,12 +516,12 @@ handle_connection <- function(con, verifier, limiter, me_url, ca_cert_path) {
     }
 
     res <- verify_token_with_refresh(verifier, token, limiter)
-    if (identical(res$status, NDDEV_STATUS_KEYSET_UNAVAILABLE)) {
+    if (identical(res$status, OXI_STATUS_KEYSET_UNAVAILABLE)) {
       log_err("verification unavailable: keyset_unavailable")
       write_json_error(con, 503L, "Service Unavailable", "keys_unavailable")
       return(invisible(NULL))
     }
-    if (!identical(res$status, NDDEV_STATUS_OK) || is.null(res$claims)) {
+    if (!identical(res$status, OXI_STATUS_OK) || is.null(res$claims)) {
       reason_log <- if (is.null(res$reason)) "unknown" else res$reason
       log_err("token refused: status=", res$status, " reason=", reason_log)
       write_json_error(con, 401L, "Unauthorized", "invalid_token")
@@ -584,13 +584,13 @@ main <- function() {
   }
 
   verifier <- open_https_verifier(issuer, audience, jwks_url, ca_cert_path)
-  on.exit(tryCatch(nddev_auth_close(verifier), error = function(e) NULL), add = TRUE)
+  on.exit(tryCatch(oxi_auth_verify_close(verifier), error = function(e) NULL), add = TRUE)
 
   srv <- serverSocket(port)
   on.exit(tryCatch(close(srv), error = function(e) NULL), add = TRUE)
 
   limiter <- new_refresh_limiter()
-  cat(sprintf("listening on http://127.0.0.1:%d (abi=%d)\n", port, nddev_auth_abi_version()))
+  cat(sprintf("listening on http://127.0.0.1:%d (abi=%d)\n", port, oxi_auth_verify_abi_version()))
   flush.console()
 
   repeat {

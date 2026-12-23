@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """
-Minimal protected HTTP service in pure Mojo 1.3 backed by `libnddev_auth_verify`.
+Minimal protected HTTP service in pure Mojo 1.3 backed by `liboxi_auth_verify`.
 
 Zero Python runtime dependency: uses native `OwnedDLHandle` FFI for JWT/JWKS
 verification, POSIX sockets for HTTP/1.1 serving, and `curl --tlsv1.3 -K -`
@@ -13,11 +13,11 @@ Environment variables:
   AUTH_JWKS_URL      Required. HTTPS TLS 1.3 JWKS URL.
   AUTH_CA_CERT       Optional. Path to a trusted root CA PEM file for HTTPS TLS 1.3.
   AUTH_ME_URL        Optional. URL for live session revocation check (`GET` with Bearer token).
-  NDDEV_AUTH_LIBRARY Optional. Explicit path to `libnddev_auth_verify.so.1` / `.1.dylib`.
+  OXI_AUTH_VERIFY_LIB Optional. Explicit path to `liboxi_auth_verify.so.1` / `.1.dylib` (falls back to `NDDEV_AUTH_VERIFY_LIB`).
 
 Endpoints:
   GET /healthz   -> 200 OK, body `ok`
-  GET /protected -> verifies `Authorization: Bearer <token>` via native `nddev_auth` FFI,
+  GET /protected -> verifies `Authorization: Bearer <token>` via native `oxi_auth_verify` FFI,
                     optionally checks `AUTH_ME_URL`, and returns
                     `{"sub":"...","tenant_id":"...","place_id":"...","principal_kind":"..."}`
                     or 401 `{"error":"..."}`.
@@ -29,11 +29,12 @@ from std.os import getenv
 from std.sys.info import CompilationTarget
 from std.time import perf_counter_ns, sleep
 
-from nddev_auth import (
+from oxi_auth_verify import (
     AuthVerifier,
-    NDDEV_AUTH_STATUS_INVALID_TOKEN,
-    NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE,
-    NDDEV_AUTH_STATUS_OK,
+    resolve_library_path as _resolve_oxi_library_path,
+    OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN,
+    OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE,
+    OXI_AUTH_VERIFY_STATUS_OK,
 )
 
 comptime MAX_HEADER_BYTES: Int = 32768
@@ -136,24 +137,7 @@ def parse_port(s: String) raises -> Int:
 
 
 def resolve_library_path() -> String:
-    var explicit = getenv("NDDEV_AUTH_LIBRARY", "")
-    if explicit.byte_length() > 0:
-        return explicit^
-
-    var lib_name: String
-    comptime if CompilationTarget.is_macos():
-        lib_name = String("libnddev_auth_verify.1.dylib")
-    else:
-        lib_name = String("libnddev_auth_verify.so.1")
-
-    var candidates = List[String]()
-    candidates.append("lib/" + lib_name)
-    candidates.append("dist/lib/" + lib_name)
-    candidates.append("../../dist/lib/" + lib_name)
-    for i in range(len(candidates)):
-        if file_is_readable(candidates[i]):
-            return candidates[i]
-    return lib_name^
+    return _resolve_oxi_library_path()
 
 
 def starts_with(s: String, prefix: String) -> Bool:
@@ -821,20 +805,20 @@ def main() raises:
                     var res = verifier.verify(token)
 
                     # Wait briefly on cold start while the first background JWKS fetch finishes.
-                    if res.status == NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE:
+                    if res.status == OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE:
                         for _ in range(COLD_START_MAX_POLLS):
                             sleep(POLL_INTERVAL_SECS)
                             res = verifier.verify(token)
                             if (
                                 res.status
-                                != NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE
+                                != OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE
                             ):
                                 break
 
                     # On unknown `kid`, trigger a rate-limited background JWKS refresh
                     # so key rotation takes effect without restarting the service.
                     if (
-                        res.status == NDDEV_AUTH_STATUS_INVALID_TOKEN
+                        res.status == OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN
                         and res.reason == "key_unknown"
                     ):
                         var now_ns = perf_counter_ns()
@@ -863,20 +847,20 @@ def main() raises:
                                 res = verifier.verify(token)
                                 if (
                                     res.status
-                                    != NDDEV_AUTH_STATUS_INVALID_TOKEN
+                                    != OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN
                                     or res.reason != "key_unknown"
                                 ):
                                     break
-                            if res.status == NDDEV_AUTH_STATUS_OK:
+                            if res.status == OXI_AUTH_VERIFY_STATUS_OK:
                                 last_unknown_kid = String("")
 
-                    if res.status == NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE:
+                    if res.status == OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE:
                         send_json(
                             conn_fd,
                             "503 Service Unavailable",
                             '{"error":"keyset_unavailable"}',
                         )
-                    elif res.status != NDDEV_AUTH_STATUS_OK:
+                    elif res.status != OXI_AUTH_VERIFY_STATUS_OK:
                         log_stderr(
                             "[protected_service] token refused: status="
                             + String(res.status)

@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:nddev_auth_example/protected_service.dart';
+import 'package:oxi_auth_verify_example/protected_service.dart';
 import 'package:test/test.dart';
 
 const _issuer = 'https://issuer.example.test';
@@ -141,7 +141,7 @@ final class _MockAuthStand {
   }
 
   static Future<_MockAuthStand> start() async {
-    final tempDir = Directory.systemTemp.createTempSync('nddev_auth_ex_');
+    final tempDir = Directory.systemTemp.createTempSync('oxi_auth_ex_');
     final sep = Platform.pathSeparator;
     final caKey = '${tempDir.path}${sep}ca.key';
     final caCert = '${tempDir.path}${sep}ca.pem';
@@ -165,7 +165,7 @@ final class _MockAuthStand {
       '-days',
       '1',
       '-subj',
-      '/CN=nddev-auth-example-ca',
+      '/CN=oxi-auth-verify-example-ca',
       '-addext',
       'basicConstraints=critical,CA:TRUE',
       '-addext',

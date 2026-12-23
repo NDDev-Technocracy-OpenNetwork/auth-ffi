@@ -6,7 +6,7 @@ End-to-end test for `examples/mojo/protected_service.mojo`.
 Uses only the Python standard library and the `openssl` CLI (no extra pip
 packages required) to spin up a local HTTPS TLS 1.3-only mock auth server and
 verify:
-  1. Importing `nddev_auth.mojo` directly from the staged `dist/mojo` layout
+  1. Importing `oxi_auth_verify.mojo` directly from the staged `dist/mojo` layout
   2. `GET /healthz` -> 200 `ok`
   3. Valid interactive JWT -> 200 JSON (`sub`, `tenant_id`, `place_id`, `principal_kind`)
   4. Missing / malformed / expired / wrong-audience / foreign-key JWT -> 401 JSON
@@ -102,7 +102,7 @@ def generate_tls_pki(workdir: Path) -> tuple[Path, Path, Path]:
             "-days",
             "2",
             "-subj",
-            "/CN=auth-ffi-test-ca",
+            "/CN=oxi-auth-verify-test-ca",
             "-config",
             str(ca_ext),
             "-extensions",
@@ -449,8 +449,8 @@ def stop_service(proc: subprocess.Popen[bytes], *, check_rc: bool = True) -> str
 
 
 def run_suite(mojo_dir: Path, lib_file: Path, service_file: Path) -> None:
-    if not (mojo_dir / "nddev_auth.mojo").is_file():
-        raise RuntimeError(f"missing staged Mojo module at {mojo_dir / 'nddev_auth.mojo'}")
+    if not (mojo_dir / "oxi_auth_verify.mojo").is_file():
+        raise RuntimeError(f"missing staged Mojo module at {mojo_dir / 'oxi_auth_verify.mojo'}")
     if not lib_file.is_file():
         raise RuntimeError(f"missing shared library at {lib_file}")
     if shutil.which("mojo") is None:
@@ -458,7 +458,7 @@ def run_suite(mojo_dir: Path, lib_file: Path, service_file: Path) -> None:
     if shutil.which("openssl") is None:
         raise RuntimeError("`openssl` not found on PATH")
 
-    with tempfile.TemporaryDirectory(prefix="auth-ffi-mojo-e2e-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="oxi-auth-verify-mojo-e2e-") as tmp:
         workdir = Path(tmp)
         ca_cert, leaf_cert, leaf_key = generate_tls_pki(workdir)
         k1 = Ed25519Signer("k1", workdir)
@@ -478,7 +478,7 @@ def run_suite(mojo_dir: Path, lib_file: Path, service_file: Path) -> None:
                     "AUTH_JWKS_URL": f"https://127.0.0.1:{auth_port}/v1/auth/.well-known/jwks.json",
                     "AUTH_CA_CERT": str(ca_cert),
                     "AUTH_ME_URL": f"https://127.0.0.1:{auth_port}/v1/auth/me",
-                    "NDDEV_AUTH_LIBRARY": str(lib_file),
+                    "OXI_AUTH_VERIFY_LIB": str(lib_file),
                 }
             )
             proc = subprocess.Popen(
@@ -634,7 +634,7 @@ def run_suite(mojo_dir: Path, lib_file: Path, service_file: Path) -> None:
                     "AUTH_AUDIENCE": AUDIENCE,
                     "AUTH_JWKS_URL": f"https://127.0.0.1:{auth_port}/v1/auth/.well-known/jwks.json",
                     "AUTH_CA_CERT": str(ca_cert),
-                    "NDDEV_AUTH_LIBRARY": str(lib_file),
+                    "OXI_AUTH_VERIFY_LIB": str(lib_file),
                 }
             )
             me_hits_before = state.me_hits

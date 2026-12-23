@@ -4,9 +4,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:nddev_auth/nddev_auth.dart';
-import 'package:nddev_auth/src/library.dart';
-import 'package:nddev_auth/src/verifier.dart' show handleOf;
+import 'package:oxi_auth_verify/oxi_auth_verify.dart';
+import 'package:oxi_auth_verify/src/library.dart';
+import 'package:oxi_auth_verify/src/verifier.dart' show handleOf;
 import 'package:test/test.dart';
 
 import 'live.dart';
@@ -154,7 +154,8 @@ void main() {
   });
 
   test('the platform is one of the release', () {
-    expect(AuthLibrary.defaultPath, contains('nddev_auth_verify'));
+    expect(AuthLibrary.defaultPath, contains('oxi_auth_verify'));
+    expect(AuthLibrary.legacyDefaultPath, contains('nddev_auth_verify'));
     expect(Platform.operatingSystem, isIn(['linux', 'macos', 'windows']));
   });
 
@@ -187,7 +188,21 @@ void main() {
       );
       expect(
         AuthLibrary.resolvePath(
-          environment: {AuthLibrary.libraryEnvVar: ''},
+          environment: {
+            AuthLibrary.libraryEnvVar: '',
+            AuthLibrary.legacyLibraryEnvVar: '/legacy/lib.so',
+          },
+          searchDirectories: [binDir],
+          fileExists: (_) => true,
+        ),
+        '/legacy/lib.so',
+      );
+      expect(
+        AuthLibrary.resolvePath(
+          environment: {
+            AuthLibrary.libraryEnvVar: '',
+            AuthLibrary.legacyLibraryEnvVar: '',
+          },
           searchDirectories: [binDir],
           fileExists: (path) => path == direct,
         ),
@@ -221,9 +236,9 @@ void main() {
   );
 
   test(
-    'opens without libraryPath via NDDEV_AUTH_VERIFY_LIB or adjacent library',
+    'opens without libraryPath via OXI_AUTH_VERIFY_LIB, NDDEV_AUTH_VERIFY_LIB, or adjacent library',
     () async {
-      final tempDir = Directory.systemTemp.createTempSync('nddev_auth_probe_');
+      final tempDir = Directory.systemTemp.createTempSync('oxi_auth_probe_');
       addTearDown(() => tempDir.deleteSync(recursive: true));
 
       final sep = Platform.pathSeparator;
@@ -234,7 +249,7 @@ void main() {
       final scriptFile = File('${tempDir.path}${sep}probe.dart')
         ..writeAsStringSync('''
 import 'dart:io';
-import 'package:nddev_auth/nddev_auth.dart';
+import 'package:oxi_auth_verify/oxi_auth_verify.dart';
 
 void main(List<String> args) {
   final verifier = AuthVerifier.open(File(args[0]).readAsStringSync());
@@ -267,13 +282,22 @@ void main(List<String> args) {
       );
 
       final envWithLib = Map<String, String>.of(Platform.environment)
+        ..remove(AuthLibrary.legacyLibraryEnvVar)
         ..[AuthLibrary.libraryEnvVar] = File(libraryPath).absolute.path;
       final fromEnv = await runProbe(envWithLib);
       expect(fromEnv.exitCode, 0, reason: '${fromEnv.stderr}');
       expect(fromEnv.stdout, expectedSubject);
 
+      final envWithLegacyLib = Map<String, String>.of(Platform.environment)
+        ..remove(AuthLibrary.libraryEnvVar)
+        ..[AuthLibrary.legacyLibraryEnvVar] = File(libraryPath).absolute.path;
+      final fromLegacyEnv = await runProbe(envWithLegacyLib);
+      expect(fromLegacyEnv.exitCode, 0, reason: '${fromLegacyEnv.stderr}');
+      expect(fromLegacyEnv.stdout, expectedSubject);
+
       final envWithoutLib = Map<String, String>.of(Platform.environment)
-        ..remove(AuthLibrary.libraryEnvVar);
+        ..remove(AuthLibrary.libraryEnvVar)
+        ..remove(AuthLibrary.legacyLibraryEnvVar);
       final adjacent = File('${tempDir.path}$sep${AuthLibrary.defaultPath}');
       File(libraryPath).copySync(adjacent.path);
       final fromAdjacent = await runProbe(envWithoutLib);
@@ -321,7 +345,7 @@ void main(List<String> args) {
       return;
     }
 
-    final tempDir = Directory.systemTemp.createTempSync('nddev_auth_tls_');
+    final tempDir = Directory.systemTemp.createTempSync('oxi_auth_tls_');
     addTearDown(() => tempDir.deleteSync(recursive: true));
     final sep = Platform.pathSeparator;
 
@@ -354,7 +378,7 @@ void main(List<String> args) {
       '-days',
       '1',
       '-subj',
-      '/CN=nddev-auth-test-ca',
+      '/CN=oxi-auth-verify-test-ca',
       '-addext',
       'basicConstraints=critical,CA:TRUE',
       '-addext',

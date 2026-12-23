@@ -91,7 +91,7 @@ def generate_tls_bundle(tmpdir: pathlib.Path) -> tuple[pathlib.Path, pathlib.Pat
             "-days",
             "2",
             "-subj",
-            "/CN=auth-ffi-r-example-test-ca",
+            "/CN=oxi-auth-verify-r-example-test-ca",
             "-extensions",
             "v3_ca",
             "-config",
@@ -447,7 +447,7 @@ def main() -> None:
     script_path = pathlib.Path(__file__).resolve().parent / "protected_service.R"
     assert script_path.is_file(), f"missing {script_path}"
 
-    with tempfile.TemporaryDirectory(prefix="nddev-r-example-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="oxi-r-example-") as tmp:
         tmpdir = pathlib.Path(tmp)
         ca_cert, srv_cert, srv_key = generate_tls_bundle(tmpdir)
         k1 = Ed25519Key("k1", tmpdir)

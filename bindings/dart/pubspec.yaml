@@ -1,7 +1,7 @@
-name: nddev_auth
+name: oxi_auth_verify
 description: Checks access tokens on servers and in tools. Says who is calling, not what the caller may do.
-version: 0.3.0
-repository: https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi
+version: 0.4.0
+repository: https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify
 publish_to: none
 
 environment:

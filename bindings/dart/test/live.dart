@@ -3,24 +3,28 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:nddev_auth/nddev_auth.dart';
-import 'package:nddev_auth/src/library.dart';
-import 'package:nddev_auth/src/verifier.dart' show handleOf;
+import 'package:oxi_auth_verify/oxi_auth_verify.dart';
+import 'package:oxi_auth_verify/src/library.dart';
+import 'package:oxi_auth_verify/src/verifier.dart' show handleOf;
 
 /// Path of the C library under test.
-final String libraryPath = _setting('NDDEV_AUTH_LIBRARY');
+final String libraryPath = _setting(
+  'OXI_AUTH_VERIFY_LIB',
+  fallback: 'NDDEV_AUTH_LIBRARY',
+);
 
 /// Lines of `policies.tsv` and `tokens.tsv`, see `auth-vectors --live`.
 final List<List<String>> policies = readLines('policies.tsv');
 final List<List<String>> tokens = readLines('tokens.tsv');
 
-String _setting(String name) =>
+String _setting(String name, {String? fallback}) =>
     Platform.environment[name] ??
+    (fallback != null ? Platform.environment[fallback] : null) ??
     (throw StateError('$name is not set, see bindings/dart/Makefile'));
 
 List<List<String>> readLines(String name) => [
   for (final line in File(
-    '${_setting('NDDEV_AUTH_LIVE')}/$name',
+    '${_setting('OXI_AUTH_LIVE', fallback: 'NDDEV_AUTH_LIVE')}/$name',
   ).readAsLinesSync())
     line.split('\t'),
 ];

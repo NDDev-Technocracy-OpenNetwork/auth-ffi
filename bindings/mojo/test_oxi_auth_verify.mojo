@@ -3,18 +3,18 @@
 Test of the Mojo 1.3 `AuthVerifier` binding with the whole set of test tokens.
 
 Usage:
-  mojo run -I bindings/mojo bindings/mojo/test_nddev_auth.mojo \
-      dist/lib/libnddev_auth_verify.so.1 <live directory>
+  mojo run -I bindings/mojo bindings/mojo/test_oxi_auth_verify.mojo \
+      dist/lib/liboxi_auth_verify.so.1 <live directory>
 """
 
 from std.sys import argv
-from nddev_auth import (
+from oxi_auth_verify import (
     AuthVerifier,
-    NDDEV_AUTH_STATUS_INVALID_HANDLE,
-    NDDEV_AUTH_STATUS_INVALID_TOKEN,
-    NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE,
-    NDDEV_AUTH_STATUS_OK,
-    NDDEV_AUTH_V1_ABI_VERSION,
+    OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE,
+    OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN,
+    OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE,
+    OXI_AUTH_VERIFY_STATUS_OK,
+    OXI_AUTH_VERIFY_V1_ABI_VERSION,
     build_https_policy,
 )
 
@@ -39,7 +39,9 @@ def digit(c: UInt8) -> UInt8:
 def main() raises:
     var args = argv()
     if len(args) != 3:
-        raise Error("usage: test_nddev_auth.mojo <library> <live directory>")
+        raise Error(
+            "usage: test_oxi_auth_verify.mojo <library> <live directory>"
+        )
     var lib_path = String(args[1])
     var policies = read_text(String(args[2]) + "/policies.tsv")
     var tokens = read_text(String(args[2]) + "/tokens.tsv").split("\n")
@@ -65,9 +67,9 @@ def main() raises:
             continue
 
         var verifier = AuthVerifier(lib_path, String(policy[2]))
-        if verifier.abi_version() != NDDEV_AUTH_V1_ABI_VERSION:
+        if verifier.abi_version() != OXI_AUTH_VERIFY_V1_ABI_VERSION:
             raise Error("ABI version mismatch")
-        if verifier.refresh() != NDDEV_AUTH_STATUS_OK:
+        if verifier.refresh() != OXI_AUTH_VERIFY_STATUS_OK:
             raise Error("refresh failed")
         for token_line in tokens:
             var token = token_line.split("\t")
@@ -77,20 +79,20 @@ def main() raises:
             var outcome = String(token[2])
             var result = verifier.verify(unhex(String(token[3])))
             if outcome == "accepted":
-                if result.status != NDDEV_AUTH_STATUS_OK:
+                if result.status != OXI_AUTH_VERIFY_STATUS_OK:
                     raise Error("not accepted: " + name + ", " + result.reason)
                 if result.claims_utf8 != token[4]:
                     raise Error("wrong answer: " + name)
             elif (
-                result.status != NDDEV_AUTH_STATUS_INVALID_TOKEN
+                result.status != OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN
                 or result.reason != outcome
             ):
                 raise Error("wrong refusal: " + name + ", " + result.reason)
             count += 1
 
-        if verifier.close() != NDDEV_AUTH_STATUS_OK:
+        if verifier.close() != OXI_AUTH_VERIFY_STATUS_OK:
             raise Error("close failed")
-        if verifier.close() != NDDEV_AUTH_STATUS_INVALID_HANDLE:
+        if verifier.close() != OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE:
             raise Error("repeated close must return INVALID_HANDLE")
 
     if count < 300 or refused < 60:
@@ -152,12 +154,12 @@ def main() raises:
         allowed_principal_kinds=kinds,
     )
     var cold_res = https_v.verify("not.a.jwt")
-    if cold_res.status != NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE:
+    if cold_res.status != OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE:
         raise Error(
             "expected KEYSET_UNAVAILABLE for cold HTTPS verifier, got "
             + String(cold_res.status)
         )
-    if https_v.close() != NDDEV_AUTH_STATUS_OK:
+    if https_v.close() != OXI_AUTH_VERIFY_STATUS_OK:
         raise Error("https verifier close failed")
 
     print(

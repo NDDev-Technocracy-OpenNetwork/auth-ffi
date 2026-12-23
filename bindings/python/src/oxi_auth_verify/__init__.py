@@ -1,7 +1,7 @@
 """Verifies Ed25519 and ML-DSA access tokens.
 
 It follows the access token contract, version 3:
-https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/blob/main/docs/access-token.md
+https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/blob/main/docs/access-token.md
 
 An accepted token says who is calling. It does not say what the caller may do or whether the
 session was revoked a minute ago: ask the auth service about that.

@@ -9,7 +9,7 @@ RLIB := $(WORK)/lib
 
 install:
 	mkdir -p $(RLIB)
-	NDDEV_AUTH_PREFIX=$(ROOT)/dist R CMD INSTALL --preclean --clean --library=$(RLIB) $(ROOT)/bindings/r
+	OXI_AUTH_VERIFY_PREFIX=$(ROOT)/dist R CMD INSTALL --preclean --clean --library=$(RLIB) $(ROOT)/bindings/r
 
 run: install
 	R_LIBS=$(RLIB)$(if $(R_LIBS),:$(R_LIBS),) exec Rscript $(CURDIR)/protected_service.R

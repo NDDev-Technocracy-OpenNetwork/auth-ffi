@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:nddev_auth/nddev_auth.dart';
+import 'package:oxi_auth_verify/oxi_auth_verify.dart';
 
 /// Runtime configuration read from environment variables.
 final class ServiceConfig {
@@ -92,7 +92,7 @@ final class ServiceConfig {
 
 enum _RevocationOutcome { active, revoked, unavailable }
 
-/// Minimal `dart:io` HTTP service behind `nddev_auth` token verification.
+/// Minimal `dart:io` HTTP service behind `oxi_auth_verify` token verification.
 final class ProtectedService {
   ProtectedService._({
     required HttpServer server,

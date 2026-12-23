@@ -3,7 +3,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:nddev_auth_example/protected_service.dart';
+import 'package:oxi_auth_verify_example/protected_service.dart';
 
 Future<void> main() async {
   final ServiceConfig config;

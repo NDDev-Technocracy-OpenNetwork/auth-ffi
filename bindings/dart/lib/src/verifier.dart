@@ -65,10 +65,11 @@ final class AuthVerifier implements Finalizable {
   /// Opens a verifier from a policy in JSON. The README describes the settings.
   ///
   /// [libraryPath] is the path of the C library. Without it, the package checks
-  /// `NDDEV_AUTH_VERIFY_LIB`, then looks next to the running binary or script
-  /// (`<dir>/<lib>`, `<dir>/lib/<lib>`, `<dir>/../lib/<lib>`), and finally
-  /// asks the system loader for `libnddev_auth_verify.so.1`,
-  /// `libnddev_auth_verify.1.dylib` or `nddev_auth_verify.dll`.
+  /// `OXI_AUTH_VERIFY_LIB` (falling back to `NDDEV_AUTH_VERIFY_LIB`), then
+  /// looks next to the running binary or script (`<dir>/<lib>`,
+  /// `<dir>/lib/<lib>`, `<dir>/../lib/<lib>`), and finally asks the system
+  /// loader for `liboxi_auth_verify.so.1`, `liboxi_auth_verify.1.dylib` or
+  /// `oxi_auth_verify.dll` (with fallback to `libnddev_auth_verify.*`).
   ///
   /// Throws an [ArgumentError] if the policy is refused.
   factory AuthVerifier.open(String policy, {String? libraryPath}) {

@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-# Usage: Rscript bindings/r/tests/test_nddev_auth.R <live directory>
+# Usage: Rscript bindings/r/tests/test_oxi_auth_verify.R <live directory>
 
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) != 1L) {
-  stop("usage: test_nddev_auth.R <live directory>")
+  stop("usage: test_oxi_auth_verify.R <live directory>")
 }
 
-library(nddevauth)
+library(oxiauthverify)
 
+stopifnot(oxi_auth_verify_abi_version() == 65538L)
 stopifnot(nddev_auth_abi_version() == 65538L)
 
 # Lines with tabs, written by `auth-vectors --live`. Empty fields are kept.
@@ -24,11 +25,11 @@ unhex <- function(text) {
 
 handles <- list()
 for (line in read_lines("policies.tsv")) {
-  handle <- tryCatch(nddev_auth_open(line[[3L]]), error = function(e) conditionMessage(e))
+  handle <- tryCatch(oxi_auth_verify_open(line[[3L]]), error = function(e) conditionMessage(e))
   if (line[[2L]] == "opens") {
     if (is.character(handle)) stop(line[[1L]], ": ", handle)
     handles[[line[[1L]]]] <- handle
-  } else if (!identical(handle, "nddev_auth_v1_open failed with status 1")) {
+  } else if (!identical(handle, "oxi_auth_verify_v1_open failed with status 1")) {
     stop("bad policy was opened: ", line[[1L]])
   }
 }
@@ -36,7 +37,7 @@ for (line in read_lines("policies.tsv")) {
 tokens <- read_lines("tokens.tsv")
 stopifnot(length(tokens) > 300L)
 for (line in tokens) {
-  answer <- nddev_auth_verify(handles[[line[[2L]]]], unhex(line[[4L]]))
+  answer <- oxi_auth_verify_verify(handles[[line[[2L]]]], unhex(line[[4L]]))
   expected <- if (line[[3L]] == "accepted") {
     list(status = 0L, claims = charToRaw(line[[5L]]), reason = NULL)
   } else {
@@ -48,9 +49,9 @@ for (line in tokens) {
 }
 
 for (handle in handles) {
-  stopifnot(nddev_auth_refresh(handle) == 0L)
-  stopifnot(nddev_auth_close(handle) == 0L)
-  stopifnot(nddev_auth_close(handle) == 2L)
+  stopifnot(oxi_auth_verify_refresh(handle) == 0L)
+  stopifnot(oxi_auth_verify_close(handle) == 0L)
+  stopifnot(oxi_auth_verify_close(handle) == 2L)
 }
 
 cat("R binding test passed:", length(tokens), "tokens\n")
