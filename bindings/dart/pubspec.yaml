@@ -1,6 +1,6 @@
 name: nddev_auth
 description: Checks access tokens on servers and in tools. Says who is calling, not what the caller may do.
-version: 0.3.0-dev
+version: 0.3.0
 repository: https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi
 publish_to: none
 

@@ -5,7 +5,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
 use crate::json::{Object, parse_compact};
-use crate::keys::PublicKey;
+use crate::keys::{Algorithm, PublicKey};
 use crate::reason::{Reason, Refused};
 use crate::refuse::{refuse, require};
 
@@ -71,13 +71,17 @@ pub fn verify_signed(
     let complete = actual_typ.is_some() && alg.is_some() && kid.is_some();
     require(complete && header.len() == 3, "H1", Reason::HeaderFields)?;
     require(actual_typ == Some(typ), "H2", Reason::HeaderTyp)?;
-    require(alg.is_some_and(is_algorithm), "H3", Reason::HeaderAlg)?;
+    let alg = alg.and_then(Algorithm::from_jws_alg);
+    require(alg.is_some(), "H3", Reason::HeaderAlg)?;
+    let alg = alg.unwrap_or(Algorithm::Ed25519);
     let kid = kid.unwrap_or_default();
     require(is_kid(kid), "H4", Reason::HeaderKid)?;
 
     let key = key(kid);
     require(key.is_some(), "K1", Reason::KeyUnknown)?;
-    let genuine = key.is_some_and(|key| key.verify(signed, &signature));
+    let matches_alg = key.as_ref().is_some_and(|key| key.algorithm() == alg);
+    require(matches_alg, "K2", Reason::Signature)?;
+    let genuine = key.as_ref().is_some_and(|key| key.verify(signed, &signature));
     require(genuine, "K2", Reason::Signature)?;
 
     let fields = parse_compact(&payload, Reason::PayloadJson)?;
@@ -86,11 +90,6 @@ pub fn verify_signed(
         payload,
         fields,
     })
-}
-
-/// Both names mean Ed25519 (RFC 8037 and RFC 9864).
-pub(crate) fn is_algorithm(name: &str) -> bool {
-    matches!(name, "EdDSA" | "Ed25519")
 }
 
 pub(crate) fn is_kid(kid: &str) -> bool {

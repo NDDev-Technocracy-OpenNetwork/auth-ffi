@@ -73,7 +73,7 @@ Map<String, Object?> fieldsOf(Caller caller) {
   int? seconds(DateTime? time) =>
       time == null ? null : time.millisecondsSinceEpoch ~/ 1000;
   return {
-    'schema_version': 2,
+    'schema_version': 3,
     'token_use': 'access',
     'kid': caller.keyId,
     'iss': caller.issuer,
@@ -92,6 +92,7 @@ Map<String, Object?> fieldsOf(Caller caller) {
     'exp': seconds(caller.expiresAt),
     'scopes': caller.scopes,
     'amr': caller.authenticationMethods,
+    if (caller.cnfJkt != null) 'cnf_jkt': caller.cnfJkt,
   };
 }
 

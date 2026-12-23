@@ -1,9 +1,9 @@
 Package: nddevauth
-Title: Ed25519 (EdDSA) at+jwt and JWKS Verifier Bindings
-Version: 0.2.0
+Title: Ed25519 and ML-DSA at+jwt and JWKS Verifier Bindings
+Version: 0.3.0
 Authors@R: person("NDDev-Technocracy-OpenNetwork", "Contributors", role = c("aut", "cre"), email = "oss@nddev.ai")
-Description: Thin R bindings over libnddev_auth_verify for local, lock-free Ed25519 (EdDSA) at+jwt verification.
+Description: Thin R bindings over libnddev_auth_verify for local, lock-free Ed25519 and ML-DSA-44/65 at+jwt verification.
 License: Apache License (>= 2)
 Encoding: UTF-8
 RoxygenNote: 7.3.2
-SystemRequirements: GNU make, libnddev_auth_verify (>= 1.1)
+SystemRequirements: GNU make, libnddev_auth_verify (>= 1.2)

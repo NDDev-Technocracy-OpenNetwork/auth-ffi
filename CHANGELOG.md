@@ -1,10 +1,32 @@
 # Changes
 
-## Next release
+## 0.3.0
+
+Contract version 3: post-quantum ML-DSA signatures (RFC 9964), optional DPoP key binding (`cnf.jkt`, RFC 9449), strict TLS 1.3 transport, and removal of unused `guest` and `kiosk` principal kinds.
+
+### What you have to do
+
+1. **Policy: remove `guest` and `kiosk` from `allowed_principal_kinds`.** Only `interactive` and `service` exist. Policies mentioning `guest` or `kiosk` are refused with `INVALID_ARGUMENT`, and tokens with those kinds are refused with `principal_kind_unknown`.
+2. **Answer: `schema_version` is 3.** Optional `cnf_jkt` is present when the token carries a valid `cnf.jkt` confirmation claim and omitted otherwise.
+3. **JWKS server: require TLS 1.3.** The HTTPS key fetcher refuses TLS 1.2 servers.
+4. **C ABI: `nddev_auth_v1_abi_version` is `0x00010002` (1.2).** Added `NDDEV_AUTH_REASON_CNF_INVALID` (`592`, `cnf_invalid`).
 
 ### New
 
-- Dart: a package for servers and tools in [`bindings/dart/`](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/tree/main/bindings/dart). It works with the library of release 0.2.0.
+- Post-quantum signatures `ML-DSA-44` and `ML-DSA-65` (RFC 9964, FIPS 204) via `kty: "AKP"`, required `alg`, and raw public key bytes in `pub`, alongside `EdDSA` / `Ed25519` (`OKP`) in the same JWKS. Strict matching between `header.alg` and key algorithm prevents algorithm confusion and downgrade.
+- Optional DPoP confirmation `cnf.jkt` (RFC 9449, rule `C15`, reason `cnf_invalid`): strict 43-character canonical base64url SHA-256 thumbprint with no unknown fields inside `cnf`, returned as `cnf_jkt` in `AccessToken`, C ABI JSON, and all bindings.
+- Dart: a package for servers and tools in [`bindings/dart/`](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/tree/main/bindings/dart), updated for contract version 3 (`schema_version` 3, ABI 1.2, `caller.cnfJkt`).
+
+### Changed
+
+- Signature verification in `nddev-auth-verifier-core` uses `aws-lc-rs` directly for Ed25519, ML-DSA-44 and ML-DSA-65 (with strict RFC 8032 canonical field, curve-point, and small-order checks in pure Rust).
+- `PublicKey` now supports multiple algorithms (`Algorithm::Ed25519`, `Algorithm::MlDsa44`, `Algorithm::MlDsa65`) via `PublicKey::from_raw`, `PublicKey::algorithm`, and `PublicKey::as_bytes`.
+- `S3` rejects `priv` alongside existing private key fields so RFC 9964 AKP private keys cannot slip into a JWKS.
+- The HTTPS JWKS fetcher enforces TLS 1.3 only (`tls12` removed from `rustls` runtime features) with `aws-lc-rs` default hybrid post-quantum key exchange (`X25519MLKEM768`).
+
+### Fixed
+
+- Rule `S1` (#13): unrepresentable and non-finite numbers (`1e400`, `-1e400`, `Infinity`, `-Infinity`, `NaN`) in any JWKS field are explicitly specified and tested as `jwks_json` refusals across all implementations.
 
 ## 0.2.0
 

@@ -5,7 +5,7 @@ Use these files to check a verifier of the [access token contract](../docs/acces
 | File | What is in it |
 |---|---|
 | `tokens.json` | Tokens, the policies they are checked with, and the expected answers. |
-| `jwks.json` | The key set for `tokens.json`: two access token keys. |
+| `jwks.json` | The key set for `tokens.json`: two Ed25519 keys, one ML-DSA-44 key and one ML-DSA-65 key. |
 | `jwks-cases.json` | Other key sets, good and bad, to test how you read a key set. |
 | `keys.json` | The private keys, in case you want to sign more tokens. They are public test data: never use them for anything else. |
 

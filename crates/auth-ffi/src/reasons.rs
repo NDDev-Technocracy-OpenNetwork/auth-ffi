@@ -119,6 +119,8 @@ pub const NDDEV_AUTH_REASON_EXPIRED: i32 = 573;
 pub const NDDEV_AUTH_REASON_TIME_ORDER: i32 = 581;
 /// `lifetime`
 pub const NDDEV_AUTH_REASON_LIFETIME: i32 = 582;
+/// `cnf_invalid`
+pub const NDDEV_AUTH_REASON_CNF_INVALID: i32 = 592;
 
 #[cfg(test)]
 mod tests {

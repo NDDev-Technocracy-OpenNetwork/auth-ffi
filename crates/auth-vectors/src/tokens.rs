@@ -10,8 +10,9 @@ use serde_json::{Value, json};
 
 use crate::jwks::{SMALL_ORDER, unhex};
 use crate::mint::{
-    AUDIENCE, Fields, ISSUER, JTI, Keys, OTHER_PLACE, OTHER_TENANT, PERSON, PLACE, TENANT,
-    add_group_order, b64, hmac_sha256, loosen, quote, seal, sign, sign_with_r, unb64,
+    AUDIENCE, CNF_JKT, Fields, ISSUER, JTI, Keys, OTHER_PLACE, OTHER_TENANT, PERSON, PLACE,
+    TENANT, add_group_order, b64, hmac_sha256, loosen, quote, seal, sign, sign_pqdsa, sign_with_r,
+    unb64,
 };
 
 const MAX_TOKEN_BYTES: usize = 8192;
@@ -95,7 +96,7 @@ pub fn build(now: i64, live: bool) -> TokenSet {
     set.policy();
     set.order_of_checks();
     TokenSet {
-        contract_version: 2,
+        contract_version: 3,
         now,
         policies: policies(),
         tokens: set.cases,
@@ -103,7 +104,7 @@ pub fn build(now: i64, live: bool) -> TokenSet {
 }
 
 fn policies() -> BTreeMap<&'static str, Value> {
-    let all = json!(["interactive", "service", "guest", "kiosk"]);
+    let all = json!(["interactive", "service"]);
     let base = |kinds: &Value, more: Value| {
         let mut policy = json!({
             "issuer": ISSUER,
@@ -146,6 +147,12 @@ fn returned_claims(fields: &Fields, kid: &str) -> BTreeMap<&'static str, Value> 
                 name,
                 serde_json::from_str(raw).expect("accepted fields are valid JSON"),
             );
+        }
+    }
+    if let Some(raw) = fields.get("cnf") {
+        let cnf: Value = serde_json::from_str(raw).expect("accepted cnf is valid JSON");
+        if let Some(jkt) = cnf.get("jkt").and_then(Value::as_str) {
+            out.insert("cnf_jkt", json!(jkt));
         }
     }
     out
@@ -286,20 +293,6 @@ impl Builder {
             "A service has no session and here no place.",
         );
         self.accept(
-            "guest",
-            None,
-            "default",
-            &Fields::guest(now),
-            "A guest with required fields only.",
-        );
-        self.accept(
-            "kiosk",
-            None,
-            "default",
-            &Fields::kiosk(now),
-            "A shared device.",
-        );
-        self.accept(
             "person_minimal",
             None,
             "default",
@@ -320,18 +313,100 @@ impl Builder {
             &Fields::service(now).raw("scopes", "[]"),
             "A service must have the list, but it may be empty.",
         );
-        for (name, fields) in [("guest", Fields::guest(now)), ("kiosk", Fields::kiosk(now))] {
-            self.accept(
-                &format!("{name}_with_optional_fields"),
-                None,
-                "default",
-                &fields
-                    .raw("membership_ver", "0")
-                    .raw("auth_time", (now - 50).to_string())
-                    .raw("amr", r#"["pin"]"#),
-                "Fields that this kind may have but does not need are returned.",
-            );
-        }
+        let cnf_json = format!(r#"{{"jkt":{}}}"#, quote(CNF_JKT));
+        self.accept(
+            "person_with_cnf_jkt",
+            Some("C15"),
+            "default",
+            &person.clone().raw("cnf", &cnf_json),
+            "A person's token bound to a DPoP key thumbprint (RFC 9449).",
+        );
+        self.accept(
+            "service_with_cnf_jkt",
+            Some("C15"),
+            "default",
+            &Fields::service(now).raw("cnf", &cnf_json),
+            "A service token bound to a DPoP key thumbprint.",
+        );
+        self.accept_token(
+            "person_mldsa44",
+            Some("H3"),
+            "default",
+            &person,
+            "mldsa44-1",
+            sign_pqdsa(
+                Fields::header_with_alg("ML-DSA-44", "mldsa44-1").json(),
+                person.json(),
+                &self.keys.mldsa44_1,
+            ),
+            "A person's token signed with ML-DSA-44 (RFC 9964).",
+        );
+        self.accept_token(
+            "service_mldsa44",
+            None,
+            "default",
+            &Fields::service(now),
+            "mldsa44-1",
+            sign_pqdsa(
+                Fields::header_with_alg("ML-DSA-44", "mldsa44-1").json(),
+                Fields::service(now).json(),
+                &self.keys.mldsa44_1,
+            ),
+            "A service token signed with ML-DSA-44 (RFC 9964).",
+        );
+        self.accept_token(
+            "person_mldsa65",
+            Some("H3"),
+            "default",
+            &person,
+            "mldsa65-1",
+            sign_pqdsa(
+                Fields::header_with_alg("ML-DSA-65", "mldsa65-1").json(),
+                person.json(),
+                &self.keys.mldsa65_1,
+            ),
+            "A person's token signed with ML-DSA-65 (RFC 9964).",
+        );
+        self.accept_token(
+            "service_mldsa65",
+            None,
+            "default",
+            &Fields::service(now),
+            "mldsa65-1",
+            sign_pqdsa(
+                Fields::header_with_alg("ML-DSA-65", "mldsa65-1").json(),
+                Fields::service(now).json(),
+                &self.keys.mldsa65_1,
+            ),
+            "A service token signed with ML-DSA-65 (RFC 9964).",
+        );
+        let person_cnf = person.clone().raw("cnf", &cnf_json);
+        self.accept_token(
+            "person_mldsa44_with_cnf_jkt",
+            None,
+            "default",
+            &person_cnf,
+            "mldsa44-1",
+            sign_pqdsa(
+                Fields::header_with_alg("ML-DSA-44", "mldsa44-1").json(),
+                person_cnf.json(),
+                &self.keys.mldsa44_1,
+            ),
+            "ML-DSA-44 token with DPoP confirmation thumbprint.",
+        );
+        self.accept_token(
+            "person_mldsa65_with_cnf_jkt",
+            None,
+            "default",
+            &person_cnf,
+            "mldsa65-1",
+            sign_pqdsa(
+                Fields::header_with_alg("ML-DSA-65", "mldsa65-1").json(),
+                person_cnf.json(),
+                &self.keys.mldsa65_1,
+            ),
+            "ML-DSA-65 token with DPoP confirmation thumbprint.",
+        );
         self.accept(
             "root_place",
             None,
@@ -769,6 +844,7 @@ impl Builder {
             ("alg_in_lowercase", "eddsa"),
             ("alg_ed448", "Ed448"),
             ("alg_es256", "ES256"),
+            ("alg_mldsa87", "ML-DSA-87"),
             ("alg_empty", ""),
         ] {
             let token = self.mint_header(header().text("alg", alg).json());
@@ -778,7 +854,7 @@ impl Builder {
                 "H3",
                 "header_alg",
                 token,
-                "Only EdDSA and Ed25519 are allowed.",
+                "Only EdDSA, Ed25519, ML-DSA-44 and ML-DSA-65 are allowed.",
             );
         }
 
@@ -937,6 +1013,148 @@ impl Builder {
                 );
                 r[31] |= 0x80;
             }
+        }
+
+        // Cross-algorithm confusion (header.alg != key algorithm) and ML-DSA signature checks.
+        let ml44_good = sign_pqdsa(
+            Fields::header_with_alg("ML-DSA-44", "mldsa44-1").json(),
+            &payload,
+            &keys.mldsa44_1,
+        );
+        let (ml44_in, ml44_sig_b64) = ml44_good.rsplit_once('.').expect("three parts");
+        let ml44_sig = unb64(ml44_sig_b64);
+        let mut ml44_flipped = ml44_sig.clone();
+        ml44_flipped[0] ^= 1;
+
+        let ml65_good = sign_pqdsa(
+            Fields::header_with_alg("ML-DSA-65", "mldsa65-1").json(),
+            &payload,
+            &keys.mldsa65_1,
+        );
+        let (ml65_in, ml65_sig_b64) = ml65_good.rsplit_once('.').expect("three parts");
+        let ml65_sig = unb64(ml65_sig_b64);
+        let mut ml65_flipped = ml65_sig.clone();
+        ml65_flipped[0] ^= 1;
+
+        for (name, class, token, why) in [
+            (
+                "alg_mldsa44_with_ed25519_key",
+                MALFORMED,
+                sign(
+                    Fields::header_with_alg("ML-DSA-44", "access-1").json(),
+                    &payload,
+                    &keys.access_1,
+                ),
+                "Header names ML-DSA-44 while kid is an Ed25519 key (algorithm confusion).",
+            ),
+            (
+                "alg_mldsa65_with_ed25519_key",
+                MALFORMED,
+                sign(
+                    Fields::header_with_alg("ML-DSA-65", "access-1").json(),
+                    &payload,
+                    &keys.access_1,
+                ),
+                "Header names ML-DSA-65 while kid is an Ed25519 key (algorithm confusion).",
+            ),
+            (
+                "alg_eddsa_with_mldsa44_key",
+                MALFORMED,
+                sign_pqdsa(
+                    Fields::header_with_alg("EdDSA", "mldsa44-1").json(),
+                    &payload,
+                    &keys.mldsa44_1,
+                ),
+                "Header names EdDSA while kid is an ML-DSA-44 key (algorithm confusion).",
+            ),
+            (
+                "alg_ed25519_with_mldsa65_key",
+                MALFORMED,
+                sign_pqdsa(
+                    Fields::header_with_alg("Ed25519", "mldsa65-1").json(),
+                    &payload,
+                    &keys.mldsa65_1,
+                ),
+                "Header names Ed25519 while kid is an ML-DSA-65 key (algorithm confusion).",
+            ),
+            (
+                "alg_mldsa65_with_mldsa44_key",
+                MALFORMED,
+                sign_pqdsa(
+                    Fields::header_with_alg("ML-DSA-65", "mldsa44-1").json(),
+                    &payload,
+                    &keys.mldsa44_1,
+                ),
+                "Header names ML-DSA-65 while kid is an ML-DSA-44 key (parameter set mismatch).",
+            ),
+            (
+                "alg_mldsa44_with_mldsa65_key",
+                MALFORMED,
+                sign_pqdsa(
+                    Fields::header_with_alg("ML-DSA-44", "mldsa65-1").json(),
+                    &payload,
+                    &keys.mldsa65_1,
+                ),
+                "Header names ML-DSA-44 while kid is an ML-DSA-65 key (parameter set mismatch).",
+            ),
+            (
+                "mldsa44_signed_by_stranger",
+                FORGED,
+                sign_pqdsa(
+                    Fields::header_with_alg("ML-DSA-44", "mldsa44-1").json(),
+                    &payload,
+                    &keys.mldsa44_stranger,
+                ),
+                "A stranger signs with another ML-DSA-44 key under our kid.",
+            ),
+            (
+                "mldsa65_signed_by_stranger",
+                FORGED,
+                sign_pqdsa(
+                    Fields::header_with_alg("ML-DSA-65", "mldsa65-1").json(),
+                    &payload,
+                    &keys.mldsa65_stranger,
+                ),
+                "A stranger signs with another ML-DSA-65 key under our kid.",
+            ),
+            (
+                "mldsa44_signature_with_changed_bit",
+                FORGED,
+                format!("{ml44_in}.{}", b64(ml44_flipped)),
+                "One bit differs in an ML-DSA-44 signature.",
+            ),
+            (
+                "mldsa65_signature_with_changed_bit",
+                FORGED,
+                format!("{ml65_in}.{}", b64(ml65_flipped)),
+                "One bit differs in an ML-DSA-65 signature.",
+            ),
+            (
+                "mldsa44_signature_too_short",
+                FORGED,
+                format!("{ml44_in}.{}", b64(&ml44_sig[..ml44_sig.len() - 1])),
+                "2419 bytes instead of 2420.",
+            ),
+            (
+                "mldsa44_signature_too_long",
+                FORGED,
+                format!("{ml44_in}.{}", b64([ml44_sig.as_slice(), &[0]].concat())),
+                "2421 bytes instead of 2420.",
+            ),
+            (
+                "mldsa65_signature_too_short",
+                FORGED,
+                format!("{ml65_in}.{}", b64(&ml65_sig[..ml65_sig.len() - 1])),
+                "3308 bytes instead of 3309.",
+            ),
+            (
+                "mldsa65_signature_too_long",
+                FORGED,
+                format!("{ml65_in}.{}", b64([ml65_sig.as_slice(), &[0]].concat())),
+                "3310 bytes instead of 3309.",
+            ),
+        ] {
+            self.refuse(name, class, "K2", "signature", token, why);
         }
     }
 
@@ -1336,7 +1554,7 @@ impl Builder {
                 why,
             );
         }
-        for kind in ["agent", "api_key", "Interactive", ""] {
+        for kind in ["guest", "kiosk", "agent", "api_key", "Interactive", ""] {
             let label = if kind.is_empty() { "empty" } else { kind };
             let token = self.mint(&person.clone().text("principal_kind", kind));
             self.refuse(
@@ -1348,7 +1566,7 @@ impl Builder {
                 "C4",
                 "principal_kind_unknown",
                 token,
-                "An unknown kind is refused, not treated as a person.",
+                "An unknown or removed kind is refused, not treated as a person.",
             );
         }
         for (name, rule) in [
@@ -1389,15 +1607,9 @@ impl Builder {
         let now = self.now;
         let person = || Fields::person(now);
         let service = || Fields::service(now);
-        let guest = || Fields::guest(now);
-        let kiosk = || Fields::kiosk(now);
         for (kind, fields, name, rule) in [
             ("person", person(), "place_id", "C8"),
-            ("guest", guest(), "place_id", "C8"),
-            ("kiosk", kiosk(), "place_id", "C8"),
             ("person", person(), "sid", "C9"),
-            ("guest", guest(), "sid", "C9"),
-            ("kiosk", kiosk(), "sid", "C9"),
             ("person", person(), "membership_ver", "C10"),
             ("service", service(), "scopes", "C11"),
             ("person", person(), "auth_time", "C13"),
@@ -1441,44 +1653,9 @@ impl Builder {
                 "sub starts with the right text but goes on.",
             ),
             (
-                "service_sub_of_guest",
-                service().text("sub", "guest:worker"),
-                "The prefix of a guest.",
-            ),
-            (
-                "guest_sub_without_prefix",
-                guest().text("sub", PERSON),
-                "A guest with the id of a person.",
-            ),
-            (
-                "guest_sub_only_prefix",
-                guest().text("sub", "guest:"),
-                "Nothing after the prefix.",
-            ),
-            (
-                "guest_sub_of_service",
-                guest().text("sub", "service:web"),
-                "The prefix of a service.",
-            ),
-            (
                 "person_sub_of_service",
                 person().text("sub", "service:web"),
                 "A person with the name of a service.",
-            ),
-            (
-                "person_sub_of_guest",
-                person().text("sub", "guest:1"),
-                "A person with the name of a guest.",
-            ),
-            (
-                "kiosk_sub_of_service",
-                kiosk().text("sub", "service:kiosk-app"),
-                "A kiosk with the name of a service.",
-            ),
-            (
-                "kiosk_sub_of_guest",
-                kiosk().text("sub", "guest:1"),
-                "A kiosk with the name of a guest.",
             ),
         ] {
             self.refuse_fields(name, "C6", "sub_kind_mismatch", &fields, why);
@@ -1488,11 +1665,8 @@ impl Builder {
             ("service", service(), "place_id", "C8", "null"),
             ("service", service(), "membership_ver", "C10", r#""1""#),
             ("service", service(), "auth_time", "C13", "null"),
-            ("guest", guest(), "membership_ver", "C10", "null"),
-            ("guest", guest(), "scopes", "C11", "null"),
-            ("guest", guest(), "auth_time", "C13", r#""0""#),
-            ("kiosk", kiosk(), "membership_ver", "C10", "-1"),
-            ("kiosk", kiosk(), "amr", "C12", "null"),
+            ("service", service(), "amr", "C12", "null"),
+            ("service", service(), "cnf", "C15", "{}"),
         ] {
             self.refuse_fields(
                 &format!("{kind}_with_wrong_{name}"),
@@ -1628,6 +1802,69 @@ impl Builder {
             }
         }
         self.lists();
+        self.cnf();
+    }
+
+    fn cnf(&mut self) {
+        let now = self.now;
+        let person = Fields::person(now);
+        let zero_tail = [0u8; 32];
+        let loose_jkt = loosen(&b64(zero_tail));
+        let short_jkt = b64([1u8; 31]);
+        let long_jkt = b64([1u8; 33]);
+        let plain_b64 = CNF_JKT.replace('-', "+").replace('_', "/");
+        for (label, json, why) in [
+            ("is_null", "null".to_owned(), "null is not the same as absent."),
+            ("is_string", quote(CNF_JKT), "cnf must be an object."),
+            ("is_list", format!("[{}]", quote(CNF_JKT)), "cnf must be an object."),
+            ("is_empty_object", "{}".to_owned(), "jkt is required inside cnf."),
+            (
+                "without_jkt",
+                format!(r#"{{"x5t#S256":{}}}"#, quote(CNF_JKT)),
+                "Only jkt is accepted inside cnf.",
+            ),
+            (
+                "with_unknown_field",
+                format!(r#"{{"jkt":{},"x5t#S256":{}}}"#, quote(CNF_JKT), quote(CNF_JKT)),
+                "Unknown fields inside cnf are refused.",
+            ),
+            ("jkt_is_null", r#"{"jkt":null}"#.to_owned(), "jkt must be a string."),
+            ("jkt_is_number", r#"{"jkt":1}"#.to_owned(), "jkt must be a string."),
+            ("jkt_is_empty", r#"{"jkt":""}"#.to_owned(), "jkt must decode to 32 bytes."),
+            (
+                "jkt_too_short",
+                format!(r#"{{"jkt":{}}}"#, quote(&short_jkt)),
+                "31 bytes instead of 32.",
+            ),
+            (
+                "jkt_too_long",
+                format!(r#"{{"jkt":{}}}"#, quote(&long_jkt)),
+                "33 bytes instead of 32.",
+            ),
+            (
+                "jkt_with_padding",
+                format!(r#"{{"jkt":{}}}"#, quote(&format!("{CNF_JKT}="))),
+                "Padding is not used.",
+            ),
+            (
+                "jkt_with_loose_bits",
+                format!(r#"{{"jkt":{}}}"#, quote(&loose_jkt)),
+                "Unused bits of the last character are set.",
+            ),
+            (
+                "jkt_plain_base64",
+                format!(r#"{{"jkt":{}}}"#, quote(&plain_b64)),
+                "Uses + or / instead of base64url.",
+            ),
+        ] {
+            self.refuse_fields(
+                &format!("cnf_{label}"),
+                "C15",
+                "cnf_invalid",
+                &person.clone().raw("cnf", json),
+                why,
+            );
+        }
     }
 
     fn lists(&mut self) {
@@ -2020,22 +2257,6 @@ impl Builder {
                 "people_only",
                 service.clone(),
                 "The policy allows only people.",
-            ),
-            (
-                "guest_where_only_people",
-                "P1",
-                "principal_kind_not_allowed",
-                "people_only",
-                Fields::guest(now),
-                "A guest is not a person with an account.",
-            ),
-            (
-                "kiosk_where_only_people",
-                "P1",
-                "principal_kind_not_allowed",
-                "people_only",
-                Fields::kiosk(now),
-                "A kiosk is a device.",
             ),
             (
                 "person_where_only_services",

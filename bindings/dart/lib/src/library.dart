@@ -52,11 +52,11 @@ final class AuthLibrary {
     final library = DynamicLibrary.open(path);
     final loaded = AuthLibrary._(library);
     final version = loaded._abiVersion();
-    // The reasons came with 1.1. A newer minor version only adds functions.
-    if (version >> 16 != 1 || version & 0xffff < 1) {
+    // Schema version 3 and cnf_invalid came with 1.2. A newer minor version only adds functions.
+    if (version >> 16 != 1 || version & 0xffff < 2) {
       throw UnsupportedError(
         '$path has ABI version ${version >> 16}.${version & 0xffff}, '
-        'this package needs 1.1 or a later 1.x',
+        'this package needs 1.2 or a later 1.x',
       );
     }
     return loaded.._lookUpReasons(library);

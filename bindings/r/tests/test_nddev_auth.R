@@ -8,7 +8,7 @@ if (length(args) != 1L) {
 
 library(nddevauth)
 
-stopifnot(nddev_auth_abi_version() == 65537L)
+stopifnot(nddev_auth_abi_version() == 65538L)
 
 # Lines with tabs, written by `auth-vectors --live`. Empty fields are kept.
 read_lines <- function(name) {

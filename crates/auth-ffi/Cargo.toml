@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-description = "C ABI that checks Ed25519 access tokens, for C23, C++23, R and Mojo"
+description = "C ABI that checks Ed25519 and ML-DSA access tokens, for C23, C++23, R, Mojo and Dart"
 
 [lib]
 name = "nddev_auth_verify"
@@ -27,9 +27,9 @@ url.workspace = true
 webpki-roots.workspace = true
 
 [dev-dependencies]
+aws-lc-rs.workspace = true
 base64.workspace = true
 cbindgen.workspace = true
-ed25519-dalek.workspace = true
 rcgen.workspace = true
 tokio-rustls.workspace = true
 

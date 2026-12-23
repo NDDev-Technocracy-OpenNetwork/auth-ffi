@@ -25,7 +25,9 @@
 //
 // 1.1 added `nddev_auth_v1_verify_with_reason` and `nddev_auth_v1_reason_name`, and it changed
 // the policy and the answer (`schema_version` 2).
-#define NDDEV_AUTH_V1_ABI_VERSION 65537
+// 1.2 added ML-DSA-44 and ML-DSA-65 verification, optional `cnf_jkt` (`NDDEV_AUTH_REASON_CNF_INVALID`),
+// removed `guest` and `kiosk`, and moved the answer to `schema_version` 3.
+#define NDDEV_AUTH_V1_ABI_VERSION 65538
 
 // Maximum length of an answer in bytes. A buffer of this size is always large enough.
 #define NDDEV_AUTH_V1_MAX_OUTPUT_BYTES 16384
@@ -231,6 +233,9 @@
 
 // `lifetime`
 #define NDDEV_AUTH_REASON_LIFETIME 582
+
+// `cnf_invalid`
+#define NDDEV_AUTH_REASON_CNF_INVALID 592
 
 #ifdef __cplusplus
 extern "C" {

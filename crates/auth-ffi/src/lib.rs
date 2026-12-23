@@ -26,7 +26,9 @@ use crate::verifier::VerifierEntry;
 ///
 /// 1.1 added `nddev_auth_v1_verify_with_reason` and `nddev_auth_v1_reason_name`, and it changed
 /// the policy and the answer (`schema_version` 2).
-pub const NDDEV_AUTH_V1_ABI_VERSION: u32 = 0x0001_0001;
+/// 1.2 added ML-DSA-44 and ML-DSA-65 verification, optional `cnf_jkt` (`NDDEV_AUTH_REASON_CNF_INVALID`),
+/// removed `guest` and `kiosk`, and moved the answer to `schema_version` 3.
+pub const NDDEV_AUTH_V1_ABI_VERSION: u32 = 0x0001_0002;
 
 /// Maximum length of an answer in bytes. A buffer of this size is always large enough.
 pub const NDDEV_AUTH_V1_MAX_OUTPUT_BYTES: usize = 16_384;
@@ -303,14 +305,14 @@ fn ranges_overlap(a_start: usize, a_len: usize, b_start: usize, b_len: usize) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
     use base64::Engine as _;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-    use ed25519_dalek::SigningKey;
 
     #[test]
     fn open_cleans_up_background_worker_when_registry_is_full() {
-        let sk = SigningKey::from_bytes(&[0x55u8; 32]);
-        let x = URL_SAFE_NO_PAD.encode(sk.verifying_key().as_bytes());
+        let sk = Ed25519KeyPair::from_seed_unchecked(&[0x55u8; 32]).expect("ed25519 seed");
+        let x = URL_SAFE_NO_PAD.encode(sk.public_key().as_ref());
         let static_policy = format!(
             r#"{{"issuer":"https://issuer.example.test","audience":"https://api.example.test","allowed_principal_kinds":["interactive"],"static_jwks":{{"keys":[{{"kty":"OKP","crv":"Ed25519","kid":"k1","x":"{x}"}}]}}}}"#
         );

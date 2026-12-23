@@ -1,5 +1,7 @@
 //! Key sets: the one for the test tokens, and others to test how a key set is read.
 
+use aws_lc_rs::encoding::AsDer as _;
+use aws_lc_rs::signature::{KeyPair as _, ML_DSA_44, ML_DSA_65, ParsedPublicKey, PqdsaKeyPair};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -35,24 +37,40 @@ fn jwk(kid: &str, x: impl AsRef<[u8]>) -> Value {
     json!({"kty": "OKP", "crv": "Ed25519", "alg": "EdDSA", "use": "sig", "key_ops": ["verify"], "kid": kid, "x": b64(x)})
 }
 
+fn akp_jwk(kid: &str, alg: &str, public: impl AsRef<[u8]>) -> Value {
+    json!({"kty": "AKP", "alg": alg, "use": "sig", "key_ops": ["verify"], "kid": kid, "pub": b64(public)})
+}
+
 /// The keys a verifier of the test tokens is given.
 pub fn access_keys(keys: &Keys) -> Value {
     json!({"keys": [
         jwk("access-1", keys.access_1.verifying_key()),
         jwk("access-2", keys.access_2.verifying_key()),
+        akp_jwk("mldsa44-1", "ML-DSA-44", keys.mldsa44_1.public_key()),
+        akp_jwk("mldsa65-1", "ML-DSA-65", keys.mldsa65_1.public_key()),
     ]})
 }
 
 /// Everything needed to sign more tokens. These keys are public on purpose.
 pub fn test_keys(keys: &Keys) -> Value {
-    let entry = |kid: &str, key: &ed25519_dalek::SigningKey, about: &str| json!({"kid": kid, "about": about, "seed": b64(key.to_bytes()), "x": b64(key.verifying_key())});
+    let ed_entry = |kid: &str, key: &ed25519_dalek::SigningKey, about: &str| {
+        json!({"kid": kid, "alg": "EdDSA", "about": about, "seed": b64(key.to_bytes()), "x": b64(key.verifying_key())})
+    };
+    let pq_entry = |kid: &str, alg: &str, key: &PqdsaKeyPair, about: &str| {
+        let seed = key.seed().expect("pqdsa key from seed");
+        json!({"kid": kid, "alg": alg, "about": about, "seed": b64(seed.as_ref()), "pub": b64(key.public_key())})
+    };
     json!({
         "warning": "These private keys are public test data. Never use them for anything else.",
         "keys": [
-            entry("access-1", &keys.access_1, "Signs access tokens. In jwks.json."),
-            entry("access-2", &keys.access_2, "The next key for access tokens. In jwks.json."),
-            entry("id-1", &keys.id, "Signs ID tokens. Not in jwks.json: a verifier of access tokens must not get it."),
-            entry("nope", &keys.stranger, "Belongs to a stranger. Not in jwks.json."),
+            ed_entry("access-1", &keys.access_1, "Signs Ed25519 access tokens. In jwks.json."),
+            ed_entry("access-2", &keys.access_2, "The next Ed25519 key for access tokens. In jwks.json."),
+            pq_entry("mldsa44-1", "ML-DSA-44", &keys.mldsa44_1, "Signs ML-DSA-44 access tokens. In jwks.json."),
+            pq_entry("mldsa65-1", "ML-DSA-65", &keys.mldsa65_1, "Signs ML-DSA-65 access tokens. In jwks.json."),
+            ed_entry("id-1", &keys.id, "Signs ID tokens. Not in jwks.json: a verifier of access tokens must not get it."),
+            ed_entry("nope", &keys.stranger, "Belongs to a stranger. Not in jwks.json."),
+            pq_entry("mldsa44-nope", "ML-DSA-44", &keys.mldsa44_stranger, "Belongs to a stranger. Not in jwks.json."),
+            pq_entry("mldsa65-nope", "ML-DSA-65", &keys.mldsa65_stranger, "Belongs to a stranger. Not in jwks.json."),
         ]
     })
 }
@@ -64,15 +82,29 @@ pub fn unhex(text: &str) -> [u8; 32] {
 #[allow(clippy::too_many_lines)]
 pub fn cases(keys: &Keys) -> Vec<Case> {
     let point = keys.access_1.verifying_key();
+    let ml44_pub = keys.mldsa44_1.public_key().as_ref();
+    let ml65_pub = keys.mldsa65_1.public_key().as_ref();
     let good = || jwk("k1", point);
+    let good_ml44 = || akp_jwk("m44", "ML-DSA-44", ml44_pub);
+    let good_ml65 = || akp_jwk("m65", "ML-DSA-65", ml65_pub);
     let set = |entries: &[Value]| json!({"keys": entries}).to_string();
     let with = |name: &str, value: Value| {
         let mut key = good();
         key[name] = value;
         key
     };
+    let with_akp = |mut key: Value, name: &str, value: Value| {
+        key[name] = value;
+        key
+    };
     let without = |names: &[&str]| {
         let mut key = good();
+        for name in names {
+            key.as_object_mut().expect("an object").remove(*name);
+        }
+        key
+    };
+    let without_akp = |mut key: Value, names: &[&str]| {
         for name in names {
             key.as_object_mut().expect("an object").remove(*name);
         }
@@ -101,7 +133,7 @@ pub fn cases(keys: &Keys) -> Vec<Case> {
         "S4",
         &["k1"],
         set(&[without(&["alg", "use", "key_ops"])]),
-        "alg, use and key_ops may be absent.",
+        "alg, use and key_ops may be absent for OKP.",
     );
     accept(
         "alg_ed25519",
@@ -109,6 +141,34 @@ pub fn cases(keys: &Keys) -> Vec<Case> {
         &["k1"],
         set(&[with("alg", json!("Ed25519"))]),
         "The new name from RFC 9864.",
+    );
+    accept(
+        "akp_mldsa44",
+        "S4",
+        &["m44"],
+        set(&[good_ml44()]),
+        "An ML-DSA-44 public key (RFC 9964).",
+    );
+    accept(
+        "akp_mldsa65",
+        "S4",
+        &["m65"],
+        set(&[good_ml65()]),
+        "An ML-DSA-65 public key (RFC 9964).",
+    );
+    accept(
+        "akp_only_required_fields",
+        "S4",
+        &["m44"],
+        set(&[without_akp(good_ml44(), &["use", "key_ops"])]),
+        "use and key_ops may be absent for AKP, while alg is required.",
+    );
+    accept(
+        "mixed_ed25519_and_mldsa",
+        "S4",
+        &["k1", "m44", "m65"],
+        set(&[good(), good_ml44(), good_ml65()]),
+        "Ed25519, ML-DSA-44 and ML-DSA-65 keys may live side by side in one key set.",
     );
     accept(
         "unknown_field",
@@ -154,7 +214,7 @@ pub fn cases(keys: &Keys) -> Vec<Case> {
         "S1",
         &["k1"],
         set(&[good()]).replacen('{', "{\"note\":[1.5,1e3,-0],", 1),
-        "Only generation has to be an integer.",
+        "Finite IEEE-754 numbers in unknown fields are ignored.",
     );
     accept(
         "names_that_are_special_in_javascript",
@@ -176,9 +236,13 @@ pub fn cases(keys: &Keys) -> Vec<Case> {
             json!({"kty": "NEW", "kid": "n1"}),
             with("crv", json!("Ed448")),
             with("alg", json!("Ed448")),
+            with("alg", json!("ML-DSA-44")),
             with("use", json!("enc")),
             with("key_ops", json!(["sign"])),
             with("key_ops", json!(["sign", "verify"])),
+            with_akp(good_ml44(), "alg", json!("ML-DSA-87")),
+            without_akp(good_ml44(), &["alg"]),
+            with_akp(good_ml44(), "alg", json!("EdDSA")),
         ]),
         "A new type of key must not break verifiers that do not know it. Skipped keys may even share a kid with a good one.",
     );
@@ -237,6 +301,41 @@ pub fn cases(keys: &Keys) -> Vec<Case> {
         format!("{one}{}", " ".repeat(262_145 - one.len())),
         "262145 bytes. The end is only spaces.",
     );
+    for (name, number, why) in [
+        (
+            "number_overflow",
+            "1e400",
+            "Overflows IEEE-754 double: parsers disagree unless every verifier refuses it.",
+        ),
+        (
+            "number_negative_overflow",
+            "-1e400",
+            "Negative overflow is refused too.",
+        ),
+        (
+            "number_infinity",
+            "Infinity",
+            "Infinity is not JSON, but some libraries read it.",
+        ),
+        (
+            "number_negative_infinity",
+            "-Infinity",
+            "-Infinity is not JSON, but some libraries read it.",
+        ),
+        (
+            "not_a_number",
+            "NaN",
+            "NaN is not JSON, but some libraries read it.",
+        ),
+    ] {
+        refuse(
+            name,
+            "S1",
+            "jwks_json",
+            set(&[good()]).replacen('{', &format!("{{\"note\":{number},"), 1),
+            why,
+        );
+    }
     refuse(
         "without_keys",
         "S2",
@@ -301,14 +400,7 @@ pub fn cases(keys: &Keys) -> Vec<Case> {
             "generation is written as in rule J6.",
         );
     }
-    refuse(
-        "not_a_number",
-        "S1",
-        "jwks_json",
-        set(&[good()]).replacen('{', "{\"note\":NaN,", 1),
-        "NaN is not JSON, but some libraries read it.",
-    );
-    for part in ["d", "p", "q", "dp", "dq", "qi", "oth", "k"] {
+    for part in ["d", "p", "q", "dp", "dq", "qi", "oth", "k", "priv"] {
         refuse(
             &format!("private_part_{part}"),
             "S3",
@@ -402,6 +494,92 @@ pub fn cases(keys: &Keys) -> Vec<Case> {
             );
         }
     }
+    // ML-DSA-44 and ML-DSA-65 key validation (rule S5).
+    let ml44_b64 = b64(ml44_pub);
+    let mut ml44_zero_tail = ml44_pub.to_vec();
+    *ml44_zero_tail.last_mut().expect("non-empty") = 0;
+    let ml44_spki = ParsedPublicKey::new(&ML_DSA_44, ml44_pub)
+        .expect("parse ml44")
+        .as_der()
+        .expect("ml44 spki der");
+    let ml65_spki = ParsedPublicKey::new(&ML_DSA_65, ml65_pub)
+        .expect("parse ml65")
+        .as_der()
+        .expect("ml65 spki der");
+    refuse(
+        "mldsa44_without_pub",
+        "S5",
+        "jwks_invalid_key",
+        set(&[without_akp(good_ml44(), &["pub"])]),
+        "pub is required for AKP.",
+    );
+    refuse(
+        "mldsa65_without_pub",
+        "S5",
+        "jwks_invalid_key",
+        set(&[without_akp(good_ml65(), &["pub"])]),
+        "pub is required for AKP.",
+    );
+    for (name, pub_val, why) in [
+        (
+            "mldsa44_pub_with_padding",
+            format!("{ml44_b64}=="),
+            "Padding is not used.",
+        ),
+        (
+            "mldsa44_pub_with_loose_bits",
+            loosen(&b64(&ml44_zero_tail)),
+            "Unused bits of the last character are set.",
+        ),
+        (
+            "mldsa44_pub_too_short",
+            b64(&ml44_pub[..ml44_pub.len() - 1]),
+            "1311 bytes instead of 1312.",
+        ),
+        (
+            "mldsa44_pub_too_long",
+            b64([ml44_pub, &[0]].concat()),
+            "1313 bytes instead of 1312.",
+        ),
+        (
+            "mldsa44_pub_is_spki_der",
+            b64(ml44_spki.as_ref()),
+            "RFC 9964 requires raw public key bytes, not DER-encoded SubjectPublicKeyInfo.",
+        ),
+    ] {
+        refuse(
+            name,
+            "S5",
+            "jwks_invalid_key",
+            set(&[with_akp(good_ml44(), "pub", json!(pub_val))]),
+            why,
+        );
+    }
+    for (name, pub_val, why) in [
+        (
+            "mldsa65_pub_too_short",
+            b64(&ml65_pub[..ml65_pub.len() - 1]),
+            "1951 bytes instead of 1952.",
+        ),
+        (
+            "mldsa65_pub_too_long",
+            b64([ml65_pub, &[0]].concat()),
+            "1953 bytes instead of 1952.",
+        ),
+        (
+            "mldsa65_pub_is_spki_der",
+            b64(ml65_spki.as_ref()),
+            "RFC 9964 requires raw public key bytes, not DER-encoded SubjectPublicKeyInfo.",
+        ),
+    ] {
+        refuse(
+            name,
+            "S5",
+            "jwks_invalid_key",
+            set(&[with_akp(good_ml65(), "pub", json!(pub_val))]),
+            why,
+        );
+    }
     refuse(
         "one_bad_key_of_two",
         "S5",
@@ -440,11 +618,19 @@ pub fn cases(keys: &Keys) -> Vec<Case> {
         set(&[good(), good()]),
         "Even when both keys are equal.",
     );
+    refuse(
+        "same_kid_ed25519_and_mldsa",
+        "S6",
+        "jwks_duplicate_kid",
+        set(&[good(), akp_jwk("k1", "ML-DSA-44", ml44_pub)]),
+        "An OKP key and an AKP key must not share a kid.",
+    );
     for (name, field, value) in [
         ("only_ed448", "crv", "Ed448"),
         ("only_rsa", "kty", "RSA"),
         ("only_for_encryption", "use", "enc"),
         ("only_other_alg", "alg", "RS256"),
+        ("only_okp_with_mldsa44_alg", "alg", "ML-DSA-44"),
     ] {
         refuse(
             name,
@@ -453,6 +639,35 @@ pub fn cases(keys: &Keys) -> Vec<Case> {
             set(&[with(field, json!(value))]),
             "Every key was skipped.",
         );
+    }
+    for (name, entry, why) in [
+        (
+            "only_akp_ml_dsa_87",
+            with_akp(good_ml44(), "alg", json!("ML-DSA-87")),
+            "ML-DSA-87 is not in this contract, so the key is skipped.",
+        ),
+        (
+            "only_akp_without_alg",
+            without_akp(good_ml44(), &["alg"]),
+            "RFC 9964 requires alg on every AKP key.",
+        ),
+        (
+            "only_akp_with_eddsa",
+            with_akp(good_ml44(), "alg", json!("EdDSA")),
+            "EdDSA belongs on OKP, not AKP.",
+        ),
+        (
+            "only_akp_for_encryption",
+            with_akp(good_ml44(), "use", json!("enc")),
+            "Only sig keys are used for tokens.",
+        ),
+        (
+            "only_akp_with_sign_key_ops",
+            with_akp(good_ml44(), "key_ops", json!(["sign"])),
+            "Only verify keys are used for tokens.",
+        ),
+    ] {
+        refuse(name, "S7", "jwks_no_key", set(&[entry]), why);
     }
     for (name, field, value) in [
         ("two_key_operations", "key_ops", json!(["verify", "sign"])),

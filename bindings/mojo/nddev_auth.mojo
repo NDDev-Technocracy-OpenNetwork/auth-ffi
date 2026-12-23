@@ -11,7 +11,7 @@ ownership through shutdown.
 from std.ffi import OwnedDLHandle, c_char, c_size_t, external_call
 from std.memory import Pointer
 
-comptime NDDEV_AUTH_V1_ABI_VERSION: UInt32 = 0x0001_0001
+comptime NDDEV_AUTH_V1_ABI_VERSION: UInt32 = 0x0001_0002
 comptime NDDEV_AUTH_V1_MAX_OUTPUT_BYTES: Int = 16384
 
 comptime NDDEV_AUTH_STATUS_OK: Int32 = 0

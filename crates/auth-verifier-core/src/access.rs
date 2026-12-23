@@ -1,4 +1,4 @@
-//! Access tokens: fields, time and policy. Rules C1 to C14, D1 to D6 and P1 to P3.
+//! Access tokens: fields, time and policy. Rules C1 to C15, D1 to D6 and P1 to P3.
 
 use std::fmt;
 
@@ -8,7 +8,7 @@ use crate::json::{Json, Object};
 use crate::keys::PublicKey;
 use crate::reason::{Reason, Refused};
 use crate::refuse::{refuse, require};
-use crate::signed::verify_signed;
+use crate::signed::{decode, verify_signed};
 
 /// The `typ` of an access token.
 pub const ACCESS_TOKEN_TYP: &str = "at+jwt";
@@ -16,7 +16,6 @@ const MAX_SCOPES: usize = 64;
 const MAX_LIFETIME_SECS: i64 = 3600;
 const MAX_CLOCK_SKEW_SECS: i64 = 300;
 const SERVICE: &str = "service:";
-const GUEST: &str = "guest:";
 
 /// Who is calling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -25,23 +24,17 @@ pub enum PrincipalKind {
     Interactive,
     /// A program.
     Service,
-    /// A visitor without an account.
-    Guest,
-    /// A shared device.
-    Kiosk,
 }
 
 impl PrincipalKind {
     /// Every kind.
-    pub const ALL: [Self; 4] = [Self::Interactive, Self::Service, Self::Guest, Self::Kiosk];
+    pub const ALL: [Self; 2] = [Self::Interactive, Self::Service];
 
     /// The value of `principal_kind`.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Interactive => "interactive",
             Self::Service => "service",
-            Self::Guest => "guest",
-            Self::Kiosk => "kiosk",
         }
     }
 
@@ -54,8 +47,7 @@ impl PrincipalKind {
     fn fits(self, sub: &str, client_id: &str) -> bool {
         match self {
             Self::Service => sub.strip_prefix(SERVICE) == Some(client_id),
-            Self::Guest => sub.strip_prefix(GUEST).is_some_and(|id| !id.is_empty()),
-            Self::Interactive | Self::Kiosk => !sub.starts_with(SERVICE) && !sub.starts_with(GUEST),
+            Self::Interactive => !sub.starts_with(SERVICE),
         }
     }
 }
@@ -193,6 +185,8 @@ pub struct AccessToken {
     pub exp: i64,
     pub scopes: Vec<String>,
     pub amr: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cnf_jkt: Option<String>,
 }
 
 /// Checks an access token against the whole contract.
@@ -351,6 +345,8 @@ fn read_fields(
     let exp = field(fields, "exp", "C14", Json::unsigned, Reason::ExpInvalid)?;
     let exp = present(exp, "C14", Reason::ExpMissing)?;
 
+    let cnf_jkt = field(fields, "cnf", "C15", cnf_jkt, Reason::CnfInvalid)?;
+
     Ok(AccessToken {
         kid: key_id.to_owned(),
         iss,
@@ -370,6 +366,7 @@ fn read_fields(
         exp,
         scopes: scopes.unwrap_or_default(),
         amr: amr.unwrap_or_default(),
+        cnf_jkt,
     })
 }
 
@@ -431,6 +428,16 @@ fn identifier(value: &Json) -> Option<String> {
 
 fn uuid(value: &Json) -> Option<String> {
     text(value).filter(|text| is_uuid(text))
+}
+
+/// Rule C15: `{"jkt": "<43-char canonical base64url SHA-256 thumbprint>"}`, no other fields.
+fn cnf_jkt(value: &Json) -> Option<String> {
+    let cnf = value.object()?;
+    if cnf.len() != 1 {
+        return None;
+    }
+    let jkt = cnf.text("jkt")?;
+    (decode(jkt.as_bytes()).is_some_and(|bytes| bytes.len() == 32)).then(|| jkt.to_owned())
 }
 
 fn scopes(value: &Json) -> Option<Vec<String>> {

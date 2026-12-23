@@ -8,7 +8,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.85"
 license = "Apache-2.0"
@@ -32,6 +32,7 @@ cast_possible_wrap = "allow"
 
 [workspace.dependencies]
 arc-swap = "1.9"
+aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys", "alloc"] }
 base64 = "0.22"
 cbindgen = "0.29"
 curve25519-dalek = { version = "4.1", default-features = false }
@@ -39,7 +40,7 @@ ed25519-dalek = { version = "2.2", default-features = false, features = ["fast",
 http = "1.3"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
 rustls-pki-types = { version = "1.16", default-features = false, features = ["std"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["raw_value"] }
@@ -51,6 +52,7 @@ webpki-roots = "1.0"
 
 # The tests check thousands of signatures. Without this they take minutes instead of seconds.
 [profile.dev.package]
+aws-lc-rs = { opt-level = 3 }
 curve25519-dalek = { opt-level = 3 }
 ed25519-dalek = { opt-level = 3 }
 sha2 = { opt-level = 3 }
