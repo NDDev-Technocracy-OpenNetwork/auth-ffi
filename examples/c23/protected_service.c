@@ -981,7 +981,11 @@ int main(void) {
 
     struct sockaddr_in addr = {0};
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr) != 1) {
+        close(listen_fd);
+        (void)oxi_auth_verify_v1_close(cfg.verifier);
+        return 1;
+    }
     addr.sin_port = htons(cfg.port);
 
     if (bind(listen_fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
