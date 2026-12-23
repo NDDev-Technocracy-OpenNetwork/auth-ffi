@@ -6,7 +6,7 @@ For a live request, use a fresh access token from your issuer. The [test vectors
 
 ## 1. Install from a release (no Rust or repository sources required)
 
-Download and unpack the release archive for your platform in one command:
+These commands use Linux x86_64. Download and unpack the release archive in your project directory.
 
 ```sh
 curl -fsSL https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v0.4.0/oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz
@@ -14,7 +14,9 @@ curl -fsSL https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/rele
 
 Archives for `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin`, and `x86_64-pc-windows-msvc`, along with `SHA256SUMS.txt`, are published on [GitHub Releases](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases).
 
-The unpacked archive already includes `oxi_auth_verify.hpp` right next to `oxi_auth_verify.h`:
+Linux and macOS archives include the POSIX service examples. The Windows ZIP ships the headers, `lib/oxi_auth_verify.dll` and its MSVC import library `lib/oxi_auth_verify.dll.lib`. Use those files with your own Windows service. The example below uses POSIX socket APIs.
+
+The Linux x86_64 archive includes the following files.
 
 ```text
 oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu/
