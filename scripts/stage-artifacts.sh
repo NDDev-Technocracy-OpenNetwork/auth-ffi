@@ -11,6 +11,7 @@ INC_DIR="${OUT_DIR}/include"
 
 mkdir -p "${LIB_DIR}" "${INC_DIR}"
 cp "${ROOT_DIR}/include/nddev_auth.h" "${INC_DIR}/nddev_auth.h"
+cp "${ROOT_DIR}/bindings/cpp23/include/nddev_auth.hpp" "${INC_DIR}/nddev_auth.hpp"
 
 case "$(uname -s)" in
   Linux*)

@@ -55,6 +55,7 @@ jobs:
           TAG="${GITHUB_REF_NAME//\//-}"
           PKG_DIR="auth-ffi-${TAG}-${{ matrix.target }}"
           ./scripts/stage-artifacts.sh release "${PKG_DIR}"
+          cmp -s bindings/cpp23/include/nddev_auth.hpp "${PKG_DIR}/include/nddev_auth.hpp"
           cp LICENSE README.md CHANGELOG.md "${PKG_DIR}/"
           cp -r vectors docs "${PKG_DIR}/"
           ABS_PKG_DIR="$(pwd)/${PKG_DIR}"
@@ -66,6 +67,8 @@ jobs:
             fi
             make -C bindings/c23 CC=clang DIST_DIR="${ABS_PKG_DIR}" clean test
             make -C bindings/cpp23 CXX=clang++ DIST_DIR="${ABS_PKG_DIR}" clean test
+            make -C examples/c23 CC=clang DIST_DIR="${ABS_PKG_DIR}" clean all
+            make -C examples/cpp23 CXX=clang++ DIST_DIR="${ABS_PKG_DIR}" clean all
           else
             readelf -d "${PKG_DIR}/lib/libnddev_auth_verify.so.1"
             if readelf -d "${PKG_DIR}/lib/libnddev_auth_verify.so.1" | grep -Ei 'libssl|libcrypto'; then
@@ -74,6 +77,8 @@ jobs:
             fi
             make -C bindings/c23 DIST_DIR="${ABS_PKG_DIR}" clean test
             make -C bindings/cpp23 DIST_DIR="${ABS_PKG_DIR}" clean test
+            make -C examples/c23 DIST_DIR="${ABS_PKG_DIR}" clean test
+            make -C examples/cpp23 DIST_DIR="${ABS_PKG_DIR}" clean test
           fi
           mkdir -p release-assets
           tar -czf "release-assets/${PKG_DIR}.tar.gz" "${PKG_DIR}"
@@ -87,6 +92,7 @@ jobs:
           $pkgDir = "auth-ffi-${tag}-${{ matrix.target }}"
           New-Item -ItemType Directory -Force -Path "$pkgDir/include", "$pkgDir/lib", "release-assets" | Out-Null
           Copy-Item include/nddev_auth.h "$pkgDir/include/nddev_auth.h"
+          Copy-Item bindings/cpp23/include/nddev_auth.hpp "$pkgDir/include/nddev_auth.hpp"
           Copy-Item target/release/nddev_auth_verify.dll "$pkgDir/lib/nddev_auth_verify.dll"
           Copy-Item target/release/nddev_auth_verify.dll.lib "$pkgDir/lib/nddev_auth_verify.dll.lib"
           Copy-Item LICENSE, README.md, CHANGELOG.md "$pkgDir/"
@@ -111,7 +117,7 @@ jobs:
           cmd /c "call `"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I `"$pkgDir\include`" bindings\c23\test_old_header.c /Fe:test_old_header.exe /link `"$pkgDir\lib\nddev_auth_verify.dll.lib`""
           if ($LASTEXITCODE -ne 0) { throw "old header MSVC build failed" }
 
-          cmd /c "call `"$vcvars`" && cl /nologo /EHsc /W4 /WX /std:c++latest /I bindings\cpp23\include /I `"$pkgDir\include`" bindings\cpp23\test_nddev_auth.cpp /Fe:test_cpp23.exe /link `"$pkgDir\lib\nddev_auth_verify.dll.lib`""
+          cmd /c "call `"$vcvars`" && cl /nologo /EHsc /W4 /WX /std:c++latest /I `"$pkgDir\include`" bindings\cpp23\test_nddev_auth.cpp /Fe:test_cpp23.exe /link `"$pkgDir\lib\nddev_auth_verify.dll.lib`""
           if ($LASTEXITCODE -ne 0) { throw "C++23 MSVC build failed" }
 
           cargo run --locked -p auth-vectors -- --live live
@@ -165,10 +171,11 @@ jobs:
           pattern: release-*
           merge-multiple: true
 
-      - name: Copy standalone C23 header and generate SHA-256 checksums
+      - name: Copy standalone C23 and C++23 headers and generate SHA-256 checksums
         run: |
           cp include/nddev_auth.h release-bundle/nddev_auth.h
-          (cd release-bundle && sha256sum auth-ffi-* nddev-auth-verifier-core-*.crate nddev-auth-verifier-*.crate nddev_auth.h > SHA256SUMS.txt)
+          cp bindings/cpp23/include/nddev_auth.hpp release-bundle/nddev_auth.hpp
+          (cd release-bundle && sha256sum auth-ffi-* nddev-auth-verifier-core-*.crate nddev-auth-verifier-*.crate nddev_auth.h nddev_auth.hpp > SHA256SUMS.txt)
           cat release-bundle/SHA256SUMS.txt
 
       - name: Attest build provenance
