@@ -74,13 +74,14 @@ void main() {
   test('odd tokens are refused, not an error', () {
     final verifier = openDefault();
     addTearDown(verifier.close);
+    final nonAscii = File('test/data/ru/non_ascii.txt').readAsStringSync();
     for (final (token, reason) in [
       ('', 'token_size'),
       ('a' * 8193, 'token_size'),
       ('a' * 1000000, 'token_size'),
       ('\u0000', 'token_format'),
       ('\ud800.\ud800.\ud800', 'token_encoding'),
-      ('ключ.ключ.ключ', 'token_encoding'),
+      (nonAscii, 'token_encoding'),
     ]) {
       expect(
         () => verifier.verify(token),
