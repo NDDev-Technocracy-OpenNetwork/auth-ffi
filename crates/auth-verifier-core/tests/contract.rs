@@ -8,8 +8,8 @@ use std::sync::RwLock;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use nddev_auth_verifier_core::{
-    AccessPolicy, KeySet, PrincipalKind, PublicKey, Reason, Refused, verify_access_token,
-    verify_signed,
+    AccessPolicy, Algorithm, KeySet, PrincipalKind, PublicKey, Reason, Refused,
+    verify_access_token, verify_signed,
 };
 use serde_json::{Value, json};
 use vectors::Vectors;
@@ -215,11 +215,54 @@ fn garbage_does_not_panic_and_is_refused() {
 }
 
 #[test]
-fn garbage_with_a_good_signature_does_not_panic() {
-    use ed25519_dalek::{Signer as _, SigningKey};
+fn mldsa_changed_bits_are_refused() {
     let vectors = Vectors::load();
-    let private = SigningKey::from_bytes(&[1; 32]);
-    let key = PublicKey::from_bytes(private.verifying_key().as_bytes()).expect("a good key");
+    let keys = KeySet::from_json(&vectors.jwks).expect("a good set");
+    let policy = default_policy(&vectors);
+    let accepted = |token: &str| {
+        verify_access_token(token.as_bytes(), &policy, |kid| keys.get(kid), vectors.now).is_ok()
+    };
+    for name in ["person_mldsa44", "person_mldsa65"] {
+        let case = vectors
+            .tokens
+            .iter()
+            .find(|case| case["name"] == name)
+            .expect("ML-DSA case");
+        let token = case["token"].as_str().expect("text");
+        assert!(accepted(token), "{name} should be accepted");
+
+        let parts: Vec<Vec<u8>> = token
+            .split('.')
+            .map(|part| URL_SAFE_NO_PAD.decode(part).expect("base64url"))
+            .collect();
+        for (part_idx, step) in [(0usize, 1usize), (1, 13), (2, 257)] {
+            for bit in (0..parts[part_idx].len() * 8).step_by(step) {
+                let mut changed = parts.clone();
+                changed[part_idx][bit / 8] ^= 1 << (bit % 8);
+                let text: Vec<String> = changed
+                    .iter()
+                    .map(|part| URL_SAFE_NO_PAD.encode(part))
+                    .collect();
+                assert!(
+                    !accepted(&text.join(".")),
+                    "{name} part {part_idx} bit {bit}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn garbage_with_a_good_signature_does_not_panic() {
+    use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
+    let vectors = Vectors::load();
+    let private = Ed25519KeyPair::from_seed_unchecked(&[1; 32]).expect("seed");
+    let raw: [u8; 32] = private
+        .public_key()
+        .as_ref()
+        .try_into()
+        .expect("32-byte Ed25519 public key");
+    let key = PublicKey::from_bytes(&raw).expect("a good key");
     let policy = default_policy(&vectors);
     let token = person(&vectors);
     let (header, rest) = token.split_once('.').expect("three parts");
@@ -232,10 +275,10 @@ fn garbage_with_a_good_signature_does_not_panic() {
         let mut payload = payload.clone();
         random.damage(&mut payload);
         let signed = format!("{header}.{}", URL_SAFE_NO_PAD.encode(&payload));
-        let signature = URL_SAFE_NO_PAD.encode(private.sign(signed.as_bytes()).to_bytes());
+        let signature = URL_SAFE_NO_PAD.encode(private.sign(signed.as_bytes()).as_ref());
         let token = format!("{signed}.{signature}");
         if let Ok(caller) =
-            verify_access_token(token.as_bytes(), &policy, |_| Some(key), vectors.now)
+            verify_access_token(token.as_bytes(), &policy, |_| Some(key.clone()), vectors.now)
         {
             // Whatever was accepted is what an ordinary JSON parser reads.
             let plain: Value = serde_json::from_slice(&payload).expect("JSON");
@@ -258,7 +301,7 @@ fn keys_can_change_between_two_calls() {
     let policy = default_policy(&vectors);
     let token = person(&vectors);
     let verify = || {
-        let find = |kid: &str| ring.read().expect("lock").get(kid).copied();
+        let find = |kid: &str| ring.read().expect("lock").get(kid).cloned();
         verify_access_token(token.as_bytes(), &policy, find, vectors.now).map_err(Refused::reason)
     };
     assert!(verify().is_ok());
@@ -295,8 +338,13 @@ fn the_lower_layer_checks_form_and_signature_only() {
             .as_array()?
             .iter()
             .find(|key| key["kid"] == kid)?;
-        let bytes = URL_SAFE_NO_PAD.decode(entry["x"].as_str()?).ok()?;
-        PublicKey::from_bytes(&bytes.try_into().ok()?).ok()
+        if let Some(x) = entry["x"].as_str() {
+            let bytes = URL_SAFE_NO_PAD.decode(x).ok()?;
+            return PublicKey::from_raw(Algorithm::Ed25519, &bytes).ok();
+        }
+        let alg = Algorithm::from_jws_alg(entry["alg"].as_str()?)?;
+        let bytes = URL_SAFE_NO_PAD.decode(entry["pub"].as_str()?).ok()?;
+        PublicKey::from_raw(alg, &bytes).ok()
     };
 
     let id = verify_signed(&token("id_token"), "JWT", find).expect("a good ID token");
@@ -305,6 +353,10 @@ fn the_lower_layer_checks_form_and_signature_only() {
     assert_eq!(fields["token_use"], "id");
     let enrollment = token("token_of_another_typ");
     assert!(verify_signed(&enrollment, "mfa-enroll+jwt", find).is_ok());
+    let mldsa44 = verify_signed(&token("person_mldsa44"), "at+jwt", find).expect("ML-DSA-44");
+    assert_eq!(mldsa44.kid(), "mldsa44-1");
+    let mldsa65 = verify_signed(&token("person_mldsa65"), "at+jwt", find).expect("ML-DSA-65");
+    assert_eq!(mldsa65.kid(), "mldsa65-1");
 
     let reason =
         |name: &str, typ: &str| verify_signed(&token(name), typ, find).unwrap_err().reason();

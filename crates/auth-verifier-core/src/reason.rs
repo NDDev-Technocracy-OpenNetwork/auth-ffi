@@ -87,6 +87,7 @@ reasons! {
     Expired = 573 "expired",
     TimeOrder = 581 "time_order",
     Lifetime = 582 "lifetime",
+    CnfInvalid = 592 "cnf_invalid",
     JwksJson = 901 "jwks_json",
     JwksStructure = 902 "jwks_structure",
     JwksPrivateKey = 903 "jwks_private_key",

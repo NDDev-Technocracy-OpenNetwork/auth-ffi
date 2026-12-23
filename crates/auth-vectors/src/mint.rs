@@ -1,6 +1,7 @@
 //! Keys, field lists and signing. Fields are kept as raw JSON text, because many test
 //! tokens need JSON that a serializer would never write.
 
+use aws_lc_rs::signature::{ML_DSA_44_SIGNING, ML_DSA_65_SIGNING, PqdsaKeyPair};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use curve25519_dalek::Scalar;
@@ -17,6 +18,9 @@ pub const OTHER_PLACE: &str = "3c8e1f72-6a4b-4d29-b1c0-7e9f2a5d8c02";
 pub const PERSON: &str = "6f1c2a30-0b7e-4c55-9d1e-2f6b8a7c4d01";
 pub const JTI: &str = "01a29c49-73a1-711e-b277-d8afbb4b2522";
 
+/// Canonical 43-character base64url SHA-256 thumbprint for `DPoP` `cnf.jkt` tests.
+pub const CNF_JKT: &str = "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I";
+
 /// Order of the Ed25519 group, little endian.
 const GROUP_ORDER: [u8; 32] = [
     0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14,
@@ -29,16 +33,26 @@ pub struct Keys {
     pub access_2: SigningKey,
     pub id: SigningKey,
     pub stranger: SigningKey,
+    pub mldsa44_1: PqdsaKeyPair,
+    pub mldsa65_1: PqdsaKeyPair,
+    pub mldsa44_stranger: PqdsaKeyPair,
+    pub mldsa65_stranger: PqdsaKeyPair,
 }
 
 impl Keys {
     pub fn new() -> Self {
-        let key = |byte| SigningKey::from_bytes(&[byte; 32]);
+        let ed = |byte| SigningKey::from_bytes(&[byte; 32]);
+        let ml44 = |byte| PqdsaKeyPair::from_seed(&ML_DSA_44_SIGNING, &[byte; 32]).expect("seed");
+        let ml65 = |byte| PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &[byte; 32]).expect("seed");
         Self {
-            access_1: key(1),
-            access_2: key(3),
-            id: key(2),
-            stranger: key(9),
+            access_1: ed(1),
+            access_2: ed(3),
+            id: ed(2),
+            stranger: ed(9),
+            mldsa44_1: ml44(4),
+            mldsa65_1: ml65(5),
+            mldsa44_stranger: ml44(10),
+            mldsa65_stranger: ml65(11),
         }
     }
 }
@@ -64,6 +78,14 @@ impl Fields {
     pub fn header(kid: &str) -> Self {
         Self(vec![
             ("alg", quote("EdDSA")),
+            ("typ", quote("at+jwt")),
+            ("kid", quote(kid)),
+        ])
+    }
+
+    pub fn header_with_alg(alg: &str, kid: &str) -> Self {
+        Self(vec![
+            ("alg", quote(alg)),
             ("typ", quote("at+jwt")),
             ("kid", quote(kid)),
         ])
@@ -98,19 +120,6 @@ impl Fields {
     pub fn service(now: i64) -> Self {
         Self::principal("service", "service:worker", "worker", now)
             .raw("scopes", r#"["metrics:read"]"#)
-    }
-
-    pub fn guest(now: i64) -> Self {
-        Self::principal("guest", "guest:7d3a", "web", now)
-            .text("place_id", PLACE)
-            .text("sid", "session-2")
-    }
-
-    pub fn kiosk(now: i64) -> Self {
-        Self::principal("kiosk", "device-12", "kiosk-app", now)
-            .text("place_id", PLACE)
-            .text("sid", "session-3")
-            .raw("scopes", r#"["kiosk:use"]"#)
     }
 
     /// Replaces a field in place or adds it at the end.
@@ -170,6 +179,23 @@ pub fn seal(signing_input: &str, key: &SigningKey) -> String {
 
 pub fn sign(header: impl AsRef<[u8]>, payload: impl AsRef<[u8]>, key: &SigningKey) -> String {
     seal(&format!("{}.{}", b64(header), b64(payload)), key)
+}
+
+pub fn seal_pqdsa(signing_input: &str, key: &PqdsaKeyPair) -> String {
+    let mut sig = vec![0u8; key.algorithm().signature_len()];
+    let len = key
+        .sign(signing_input.as_bytes(), &mut sig)
+        .expect("pqdsa sign");
+    sig.truncate(len);
+    format!("{signing_input}.{}", b64(&sig))
+}
+
+pub fn sign_pqdsa(
+    header: impl AsRef<[u8]>,
+    payload: impl AsRef<[u8]>,
+    key: &PqdsaKeyPair,
+) -> String {
+    seal_pqdsa(&format!("{}.{}", b64(header), b64(payload)), key)
 }
 
 /// Changes only the unused low bits of the last character.

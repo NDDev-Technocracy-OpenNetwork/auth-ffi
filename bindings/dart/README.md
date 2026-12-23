@@ -1,6 +1,6 @@
 # nddev_auth
 
-Checks access tokens on servers and in tools, and says **who** is calling: which person, service, guest or kiosk, in which organization and at which place. It uses the C library of [auth-ffi](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi).
+Checks access tokens on servers and in tools, and says **who** is calling: which person or service, in which organization and at which place. It uses the C library of [auth-ffi](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi).
 
 It does not say what the caller may do, and it cannot know that a token was revoked. Both are for your application to check.
 
@@ -32,7 +32,7 @@ int statusFor(String token) {
 }
 ```
 
-- **Library:** take it from a release of auth-ffi, 0.2.0 or later. Without `libraryPath` the system looks for it by name. Linux x86_64 and ARM, macOS on Apple silicon and Windows x86_64 are supported.
+- **Library:** take it from a release of auth-ffi, 0.3.0 or later. Without `libraryPath` the system looks for it by name. Linux x86_64 and ARM, macOS on Apple silicon and Windows x86_64 are supported.
 - **Policy:** the settings are in the [README of auth-ffi](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi#policy). A policy that is not completely understood is an `ArgumentError`.
 - **Reasons** are the names from the [access token contract](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/blob/main/docs/access-token.md). They help someone who is trying to build a token, so never send them to the caller. `TokenRefused.toString()` does not contain the reason.
 - **Closing:** call `close()`. A forgotten verifier is closed when it is garbage collected or its isolate ends.

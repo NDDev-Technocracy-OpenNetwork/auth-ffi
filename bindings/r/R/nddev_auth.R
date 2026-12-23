@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-#' Return the underlying C ABI version (65537 for 1.1).
+#' Return the underlying C ABI version (65538 for 1.2).
 #' @export
 nddev_auth_abi_version <- function() {
   .Call(C_r_nddev_auth_abi_version)

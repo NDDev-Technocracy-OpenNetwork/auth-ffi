@@ -1,13 +1,13 @@
 # auth-ffi
 
-Checks access tokens and says **who** is calling: which person, service, guest or kiosk, in which organization and at which place. For **Rust**, **C23**, **C++23**, **R**, **Mojo** and **Dart**.
+Checks access tokens and says **who** is calling: which person or service, in which organization and at which place. For **Rust**, **C23**, **C++23**, **R**, **Mojo** and **Dart**.
 
 It does not say what the caller may do, and it cannot know that a token was revoked. Roles, permissions and revocation stay in your application.
 
-- Coming from 0.1? See [`CHANGELOG.md`](CHANGELOG.md).
+- Coming from 0.2 or 0.1? See [`CHANGELOG.md`](CHANGELOG.md).
 - The token format is an open contract: [`docs/access-token.md`](docs/access-token.md). You can write a verifier from it in any language.
 - [`vectors/`](vectors/README.md) has test tokens with the expected answers. Every binding here passes all of them.
-- Tokens are signed with Ed25519 and checked in pure Rust. Keys are downloaded with rustls and AWS-LC. There is no OpenSSL.
+- Tokens are signed with Ed25519 or ML-DSA-44 / ML-DSA-65 (RFC 9964) and checked with AWS-LC. Keys are downloaded over TLS 1.3 only with rustls and AWS-LC (`X25519MLKEM768`). There is no OpenSSL.
 
 ## Languages
 
@@ -19,7 +19,7 @@ It does not say what the caller may do, and it cannot know that a token was revo
 | R 4.6.2 | [`bindings/r/`](bindings/r) | Linux x86_64 |
 | Mojo 1.3.0 | [`bindings/mojo/`](bindings/mojo) | Linux x86_64 |
 
-Every one of them is tested with the whole set of tokens and gives the same answers and reasons. Dart came after release 0.2.0.
+Every one of them is tested with the whole set of tokens and gives the same answers and reasons.
 
 ## Quick start in C
 
@@ -66,7 +66,7 @@ if (status == NDDEV_AUTH_STATUS_OK) {
 | Setting | Meaning |
 | --- | --- |
 | `issuer`, `audience` | Required. Exact strings. |
-| `allowed_principal_kinds` | Required, no default. Any of `interactive` (a person), `service`, `guest`, `kiosk`. |
+| `allowed_principal_kinds` | Required, no default. Any of `interactive` (a person) and `service`. |
 | `required_tenant_id`, `required_place_id` | Optional lowercase UUIDs. Accept only this organization or this place. |
 | `jwks_uri` | `https://` address of the keys for **access tokens**. Not the address of the keys for ID tokens. |
 | `static_jwks` | The key set itself, as an object or as a string. Use it without a network, or together with `jwks_uri` until the first download. One of the two is required. |
@@ -83,7 +83,7 @@ A policy with an unknown, repeated or `null` setting is refused. A typing error 
 
 ```json
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "kid": "access-1",
   "iss": "https://issuer.example",
   "aud": "https://api.example",
@@ -101,11 +101,12 @@ A policy with an unknown, repeated or `null` setting is refused. A typing error 
   "nbf": 1799999990,
   "exp": 1800000900,
   "scopes": ["profile"],
-  "amr": ["pwd", "totp"]
+  "amr": ["pwd", "totp"],
+  "cnf_jkt": "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I"
 }
 ```
 
-`place_id`, `sid`, `membership_ver` and `auth_time` are left out if the token does not have them. The [contract](docs/access-token.md#fields) explains every field.
+`place_id`, `sid`, `membership_ver`, `auth_time` and `cnf_jkt` are left out if the token does not have them. The [contract](docs/access-token.md#fields) explains every field.
 
 ## C functions
 
@@ -113,7 +114,7 @@ The header is [`include/nddev_auth.h`](include/nddev_auth.h).
 
 | Function | What it does |
 | --- | --- |
-| `nddev_auth_v1_abi_version` | Version of the library: major in the upper 16 bits, minor in the lower. Now 1.1. |
+| `nddev_auth_v1_abi_version` | Version of the library: major in the upper 16 bits, minor in the lower. Now 1.2. |
 | `nddev_auth_v1_open` | Makes a verifier from a policy. |
 | `nddev_auth_v1_verify` | Checks a token. Never uses the network. |
 | `nddev_auth_v1_verify_with_reason` | The same, and also gives the reason for a refusal. |
@@ -141,7 +142,7 @@ A verifier with only `static_jwks` starts no threads. With `jwks_uri`, all verif
 `nddev-auth-verifier-core` is not on crates.io. Take the `.crate` file from a [release](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases), or use the tag:
 
 ```toml
-nddev-auth-verifier-core = { git = "https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi", tag = "v0.2.0" }
+nddev-auth-verifier-core = { git = "https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi", tag = "v0.3.0" }
 ```
 
 It has no network and no unsafe code. Keys come from a function, so they can live anywhere:
@@ -205,7 +206,7 @@ dependencies:
       ref: main
 ```
 
-The package does not contain the C library. Take it from a [release](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases), version 0.2.0 or later, and pass its path. See [`bindings/dart/README.md`](bindings/dart/README.md).
+The package does not contain the C library. Take it from a [release](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases), version 0.3.0 or later, and pass its path. See [`bindings/dart/README.md`](bindings/dart/README.md).
 
 ### R and Mojo
 

@@ -16,7 +16,7 @@ use crate::{
 };
 
 /// Version of the answer of `nddev_auth_v1_verify`.
-const ANSWER_SCHEMA_VERSION: u32 = 2;
+const ANSWER_SCHEMA_VERSION: u32 = 3;
 
 /// Why there is no answer: a status, and the reason if the token was refused.
 pub(crate) type Failure = (i32, Option<Reason>);

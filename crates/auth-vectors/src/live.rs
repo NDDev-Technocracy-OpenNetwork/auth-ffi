@@ -16,7 +16,7 @@ use crate::mint::{Keys, PLACE, TENANT, quote};
 use crate::{jwks, tokens};
 
 /// Fields of the answer of the C ABI, in its order.
-const ANSWER: [&str; 18] = [
+const ANSWER: [&str; 19] = [
     "kid",
     "iss",
     "aud",
@@ -35,6 +35,7 @@ const ANSWER: [&str; 18] = [
     "exp",
     "scopes",
     "amr",
+    "cnf_jkt",
 ];
 
 pub fn write(directory: &Path) {
@@ -83,7 +84,7 @@ pub fn write(directory: &Path) {
                 .filter_map(|name| Some(format!("{}:{}", quote(name), claims.get(name)?)));
             let fields: Vec<String> = fields.collect();
             assert_eq!(fields.len(), claims.len(), "{}", case.name);
-            format!("{{\"schema_version\":2,{}}}", fields.join(","))
+            format!("{{\"schema_version\":3,{}}}", fields.join(","))
         });
         let token = case.token.bytes().fold(String::new(), |mut hex, byte| {
             write!(hex, "{byte:02x}").expect("memory");
@@ -129,7 +130,7 @@ fn settings(good: &Value) -> Vec<(&'static str, bool, String)> {
         (
             "setting_shorter_limits",
             true,
-            with("max_jwks_bytes", json!(4096)),
+            with("max_jwks_bytes", json!(8192)),
         ),
         // Settings of release 0.1. They must not be ignored.
         (
@@ -203,6 +204,16 @@ fn settings(good: &Value) -> Vec<(&'static str, bool, String)> {
             "kinds_unknown",
             false,
             with("allowed_principal_kinds", json!(["interactive", "agent"])),
+        ),
+        (
+            "kinds_guest",
+            false,
+            with("allowed_principal_kinds", json!(["guest"])),
+        ),
+        (
+            "kinds_kiosk",
+            false,
+            with("allowed_principal_kinds", json!(["kiosk"])),
         ),
         (
             "kinds_text",

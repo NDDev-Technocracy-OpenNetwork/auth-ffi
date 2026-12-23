@@ -117,18 +117,19 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "auth-rule-switch"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
+ "aws-lc-rs",
  "base64 0.22.1",
- "ed25519-dalek",
  "serde",
  "serde_json",
 ]
 
 [[package]]
 name = "auth-vectors"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
+ "aws-lc-rs",
  "base64 0.22.1",
  "curve25519-dalek",
  "ed25519-dalek",
@@ -950,12 +951,12 @@ dependencies = [
 
 [[package]]
 name = "nddev-auth-ffi"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "arc-swap",
+ "aws-lc-rs",
  "base64 0.22.1",
  "cbindgen",
- "ed25519-dalek",
  "http",
  "nddev-auth-verifier-core",
  "rcgen",
@@ -972,10 +973,10 @@ dependencies = [
 
 [[package]]
 name = "nddev-auth-verifier-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
+ "aws-lc-rs",
  "base64 0.22.1",
- "ed25519-dalek",
  "serde",
  "serde_json",
 ]

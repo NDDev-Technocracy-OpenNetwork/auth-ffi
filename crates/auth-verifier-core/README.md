@@ -1,6 +1,6 @@
 # nddev-auth-verifier-core
 
-Checks Ed25519 access tokens and says **who** is calling: which person, service, guest or kiosk, in which organization and at which place.
+Checks Ed25519 and ML-DSA-44 / ML-DSA-65 access tokens and says **who** is calling: which person or service, in which organization and at which place.
 
 It does not say what the caller may do, and it cannot know that a token was revoked. Both are for your application to check.
 

@@ -58,14 +58,14 @@ int main(int argc, char **argv) {
     size_t written = 0;
     status = nddev_auth_v1_verify(handle, token, length, out, sizeof(out) - 1, &written);
     CHECK(status == NDDEV_AUTH_STATUS_OK && written > 0);
-    CHECK(strncmp((const char *)out, "{\"schema_version\":2,", 20) == 0);
+    CHECK(strncmp((const char *)out, "{\"schema_version\":3,", 20) == 0);
     CHECK(nddev_auth_v1_refresh(handle) == NDDEV_AUTH_STATUS_OK);
     CHECK(nddev_auth_v1_close(handle) == NDDEV_AUTH_STATUS_OK);
 
     free(token);
     free(tokens);
     free(policies);
-    printf("Old header test passed: version %#x instead of %#x, old policies refused, answer version 2\n",
+    printf("Old header test passed: version %#x instead of %#x, old policies refused, answer version 3\n",
            (unsigned)version, (unsigned)NDDEV_AUTH_V1_ABI_VERSION);
     return 0;
 }

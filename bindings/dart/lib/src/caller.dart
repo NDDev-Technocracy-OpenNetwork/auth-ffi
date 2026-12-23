@@ -10,12 +10,6 @@ enum PrincipalKind {
 
   /// A program.
   service,
-
-  /// A visitor without an account.
-  guest,
-
-  /// A shared device.
-  kiosk,
 }
 
 /// Who is calling, from an accepted token.
@@ -27,7 +21,7 @@ final class Caller {
   /// Reads the answer of the library.
   factory Caller.fromAnswer(Uint8List answer) {
     final fields = jsonDecode(utf8.decode(answer));
-    if (fields is! Map<String, Object?> || fields['schema_version'] != 2) {
+    if (fields is! Map<String, Object?> || fields['schema_version'] != 3) {
       throw const FormatException('The library gave an unknown kind of answer');
     }
     return Caller._(fields);
@@ -44,7 +38,7 @@ final class Caller {
   /// The API that the token is for.
   late final String audience = _fields['aud'] as String;
 
-  /// Who this is. `service:<client id>` for a service, `guest:<id>` for a guest.
+  /// Who this is. `service:<client id>` for a service.
   late final String subject = _fields['sub'] as String;
 
   /// The application that asked for the token.
@@ -90,6 +84,9 @@ final class Caller {
 
   /// How the person signed in, such as `pwd` and `totp`.
   late final List<String> authenticationMethods = _strings('amr');
+
+  /// DPoP key thumbprint from `cnf.jkt` (RFC 9449), if present.
+  late final String? cnfJkt = _fields['cnf_jkt'] as String?;
 
   List<String> _strings(String name) =>
       List.unmodifiable((_fields[name] as List<Object?>).cast<String>());
