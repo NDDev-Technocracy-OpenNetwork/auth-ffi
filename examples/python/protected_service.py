@@ -14,6 +14,8 @@ Routes:
   or ``401`` JSON ``{error}`` (``503`` if keys or ``AUTH_ME_URL`` are unavailable).
 """
 
+from __future__ import annotations
+
 import http
 import http.client
 import ipaddress

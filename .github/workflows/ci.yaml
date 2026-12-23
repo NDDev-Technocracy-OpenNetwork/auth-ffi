@@ -397,6 +397,7 @@ jobs:
         run: |
           (cd bindings/python && uv sync --frozen && uv run ruff check . && uv run ty check && uv run pytest)
           uv run --project bindings/python pytest examples/python/test_protected_service.py
+          uv run --locked --python 3.13 --project bindings/python pytest examples/python/test_protected_service.py
           work="$(mktemp -d)"
           trap 'rm -rf "${work}"' EXIT
           (cd bindings/python && uv build --wheel --out-dir "${work}/dist")
