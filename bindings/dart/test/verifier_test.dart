@@ -337,10 +337,7 @@ void main(List<String> args) {
     }
     if (opensslCheck == null || opensslCheck.exitCode != 0) {
       if (!Platform.isWindows) {
-        fail(
-          'openssl is required on Unix platforms: '
-          '${opensslCheck?.stderr ?? 'not found'}',
-        );
+        fail('openssl is required on Unix platforms');
       }
       return;
     }
@@ -349,11 +346,12 @@ void main(List<String> args) {
     addTearDown(() => tempDir.deleteSync(recursive: true));
     final sep = Platform.pathSeparator;
 
-    void openssl(List<String> args) {
+    String openssl(List<String> args) {
       final res = Process.runSync('openssl', args);
       if (res.exitCode != 0) {
-        fail('openssl ${args.join(' ')} failed: ${res.stderr}');
+        fail('openssl ${args.first} failed with exit code ${res.exitCode}');
       }
+      return res.stdout as String;
     }
 
     final caKey = '${tempDir.path}${sep}ca.key';
@@ -363,8 +361,24 @@ void main(List<String> args) {
     final leafExt = '${tempDir.path}${sep}leaf.ext';
     final leafCert = '${tempDir.path}${sep}leaf.pem';
 
+    // OpenSSL 1.1.1 appends -addext to the host's v3_ca extensions, which
+    // can give the CA two basicConstraints entries.
+    final reqConfig = '${tempDir.path}${sep}req.cnf';
+    File(reqConfig).writeAsStringSync(
+      '[req]\n'
+      'distinguished_name=dn\n'
+      'x509_extensions=ca\n'
+      '[dn]\n'
+      '[ca]\n'
+      'subjectKeyIdentifier=hash\n'
+      'authorityKeyIdentifier=keyid:always,issuer\n'
+      'basicConstraints=critical,CA:TRUE\n'
+      'keyUsage=critical,keyCertSign,cRLSign\n',
+    );
     openssl([
       'req',
+      '-config',
+      reqConfig,
       '-x509',
       '-newkey',
       'ec',
@@ -379,13 +393,18 @@ void main(List<String> args) {
       '1',
       '-subj',
       '/CN=oxi-auth-verify-test-ca',
-      '-addext',
-      'basicConstraints=critical,CA:TRUE',
-      '-addext',
-      'keyUsage=critical,keyCertSign,cRLSign',
     ]);
+    final caText = openssl(['x509', '-in', caCert, '-noout', '-text']);
+    for (final extension in ['Basic Constraints', 'Key Usage']) {
+      final label = 'X509v3 $extension:';
+      expect(label.allMatches(caText).length, 1, reason: extension);
+      expect(caText.contains('$label critical'), isTrue, reason: extension);
+    }
+
     openssl([
       'req',
+      '-config',
+      reqConfig,
       '-newkey',
       'ec',
       '-pkeyopt',
