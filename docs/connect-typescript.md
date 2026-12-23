@@ -11,28 +11,20 @@ A verified token answers **who** is calling. It does not check application permi
 
 ## 1. Install from a `.tgz` archive
 
-Download `oxi-auth-verify-0.4.0.tgz` from a release (or pack it locally from this repository) and place it in your project's `vendor/` directory so builds stay reproducible and offline-capable:
+Run the command for your package manager in your project directory.
 
 ```sh
-# Build and pack locally (optional):
-cd bindings/typescript
-bun install --frozen-lockfile
-bun run build
-bun pm pack
+bun add https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v0.4.0/oxi-auth-verify-0.4.0.tgz
 ```
 
-Install the archive into your TypeScript / JavaScript project with Bun:
-
 ```sh
-mkdir -p vendor
-cp /path/to/oxi-auth-verify-0.4.0.tgz vendor/
-bun add ./vendor/oxi-auth-verify-0.4.0.tgz
+npm install https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v0.4.0/oxi-auth-verify-0.4.0.tgz
 ```
 
-For Node 24 projects using `npm`:
+For offline builds, save the archive in your project's `vendor/` directory and use its local path. You can also build the archive from a source checkout.
 
 ```sh
-npm install ./vendor/oxi-auth-verify-0.4.0.tgz
+(cd bindings/typescript && bun install --frozen-lockfile && bun run build && bun pm pack)
 ```
 
 ## 2. Verify access tokens

@@ -364,6 +364,21 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check installation commands against the release version
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          module="$(sed -n 's/^module //p' bindings/go/go.mod)"
+          base="https://${module%/bindings/go}/releases/download/v${version}"
+          for guide in README.md docs/connect-go.md; do
+            grep -Fxq "go get ${module}@v${version}" "${guide}"
+          done
+          for guide in README.md docs/connect-python.md; do
+            grep -Fxq "uv pip install ${base}/oxi_auth_verify-${version}-py3-none-any.whl" "${guide}"
+          done
+          for guide in README.md docs/connect-typescript.md; do
+            grep -Fxq "bun add ${base}/oxi-auth-verify-${version}.tgz" "${guide}"
+          done
+
       - name: Install Go 1.27
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

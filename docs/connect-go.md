@@ -9,7 +9,7 @@ An accepted token says **who** is calling. Roles, permissions, and immediate ses
 Requires Go 1.27 or newer. No C toolchain or third-party dependencies are needed:
 
 ```sh
-go get github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/bindings/go@latest
+go get github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/bindings/go@v0.4.0
 ```
 
 Import the package as `authtoken`:

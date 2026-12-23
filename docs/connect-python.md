@@ -18,17 +18,16 @@ in your application (see [Revocation](#revocation)).
 
 ## 1. Install from a wheel
 
-Build the wheel from `bindings/python/` (or take `oxi_auth_verify-0.4.0-py3-none-any.whl` from a
-release):
+In your project's Python 3.13+ virtual environment, install the release wheel directly.
 
 ```sh
-cd bindings/python
-uv build --wheel
+uv pip install https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v0.4.0/oxi_auth_verify-0.4.0-py3-none-any.whl
 ```
 
-Install the wheel into your project environment with `uv pip install`:
+To test a local build instead, run these commands from the repository root.
 
 ```sh
+(cd bindings/python && uv build --wheel)
 uv pip install ./bindings/python/dist/oxi_auth_verify-0.4.0-py3-none-any.whl
 ```
 
