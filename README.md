@@ -160,6 +160,8 @@ let caller = verify_access_token(token, &policy, |kid| keys.get(kid), now)?;
 - `crates/auth-verifier-core/` — `#![forbid(unsafe_code)]` pure-Rust verifier core
 - `crates/auth-ffi/` — Thin C-ABI `cdylib` + `rlib`, handle registry, lock-free snapshot reader, lazy AWS-LC HTTPS refresher
 - `docs/access-token.md` — The access token contract
+- `docs/connect-c23.md`, `docs/connect-cpp23.md` — Connecting C23 and C++23 services from a release archive
+- `examples/c23/`, `examples/cpp23/` — Minimal POSIX HTTP/1.1 protected service examples and end-to-end TLS 1.3 test harness (`examples/test-service.sh`)
 - `vectors/` — Test tokens for that contract, for verifiers in any language
 - `crates/auth-vectors/` — The program that writes the test tokens
 - `crates/auth-rule-switch/` — Test only: removes every rule of the verifier once and checks that the test tokens notice
@@ -181,9 +183,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo build --release -p nddev-auth-ffi
 ./scripts/stage-artifacts.sh release dist
 
-# Compile & run real C23 and C++23 binding tests
+# Compile & run real C23 and C++23 binding tests and protected service examples
 make -C bindings/c23 test
 make -C bindings/cpp23 test
+make -C examples/c23 test
+make -C examples/cpp23 test
 
 # Run the Dart binding tests (need `dart` on PATH)
 make -C bindings/dart lint test

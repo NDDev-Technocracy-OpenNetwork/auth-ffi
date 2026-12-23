@@ -1,0 +1,135 @@
+# Connect from C23
+
+Verify access tokens locally in C23 using `nddev_auth.h` and `libnddev_auth_verify.so.1` (Ed25519 and ML-DSA-44/65 with AWS-LC, TLS 1.3 JWKS refresh, zero OpenSSL).
+
+## 1. Install from a release (no Rust required)
+
+Download and unpack the release archive for your platform in one command:
+
+```sh
+curl -fsSL https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases/download/v0.3.0/auth-ffi-v0.3.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz
+```
+
+Archives for `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin`, and `x86_64-pc-windows-msvc`, along with `SHA256SUMS.txt`, are published on [GitHub Releases](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases).
+
+The unpacked directory contains both C23 and C++23 headers alongside the shared library:
+
+```text
+auth-ffi-v0.3.0-x86_64-unknown-linux-gnu/
+├── include/
+│   ├── nddev_auth.h
+│   └── nddev_auth.hpp
+└── lib/
+    ├── libnddev_auth_verify.so -> libnddev_auth_verify.so.1
+    └── libnddev_auth_verify.so.1
+```
+
+## 2. Compile
+
+Compile the example service ([`examples/c23/protected_service.c`](../examples/c23/protected_service.c)) directly against the unpacked archive:
+
+```sh
+DIST_DIR="$PWD/auth-ffi-v0.3.0-x86_64-unknown-linux-gnu"
+
+gcc -std=c23 -Wall -Wextra -Werror -pedantic -O2 \
+  -I"$DIST_DIR/include" \
+  examples/c23/protected_service.c \
+  -o protected_service \
+  -L"$DIST_DIR/lib" -lnddev_auth_verify -Wl,-rpath,"$DIST_DIR/lib" -lpthread
+```
+
+Or use the Makefile:
+
+```sh
+make -C examples/c23 DIST_DIR="$DIST_DIR"
+```
+
+Verify that the resulting binary has zero OpenSSL dependencies:
+
+```sh
+readelf -d ./protected_service | grep NEEDED
+```
+
+On Linux, only `libnddev_auth_verify.so.1` and `libc.so.6` are listed (no `libssl` or `libcrypto`).
+
+## 3. Run the protected service
+
+| Variable | Required | Meaning |
+| --- | --- | --- |
+| `PORT` | Yes | Local TCP port (`127.0.0.1:$PORT`) |
+| `AUTH_ISSUER` | Yes | Expected `iss` claim (exact match) |
+| `AUTH_AUDIENCE` | Yes | Expected `aud` claim (exact match) |
+| `AUTH_JWKS_URL` | Yes | HTTPS TLS 1.3 access-token JWKS URL |
+| `AUTH_CA_CERT` | No | Path to a trusted root CA PEM file for HTTPS TLS 1.3 |
+| `AUTH_ME_URL` | No | Optional `GET` endpoint checked with `Authorization: Bearer <token>` for live session revocation |
+
+```sh
+PORT=8080 \
+AUTH_ISSUER="https://issuer.example" \
+AUTH_AUDIENCE="https://api.example" \
+AUTH_JWKS_URL="https://issuer.example/v1/auth/.well-known/jwks.json" \
+AUTH_CA_CERT="/path/to/ca.pem" \
+AUTH_ME_URL="https://issuer.example/v1/auth/me" \
+./protected_service
+```
+
+Omit `AUTH_CA_CERT` when the JWKS server uses a certificate from the system trust store, and omit `AUTH_ME_URL` to run local-only JWT verification.
+
+## 4. Verify live login, revocation, and key rotation
+
+Health check:
+
+```sh
+curl -sS http://127.0.0.1:8080/healthz
+# ok
+```
+
+Without a token or with an invalid token, `/protected` returns `401 Unauthorized` without exposing refusal details:
+
+```sh
+curl -i http://127.0.0.1:8080/protected
+# HTTP/1.1 401 Unauthorized
+# {"error":"unauthorized"}
+```
+
+With a valid access token:
+
+```sh
+curl -sS -H "Authorization: Bearer $ACCESS_TOKEN" http://127.0.0.1:8080/protected
+# {"sub":"...","tenant_id":"...","place_id":"...","principal_kind":"interactive"}
+```
+
+### Live session revocation
+
+When `AUTH_ME_URL` is configured, log out / revoke the session on your auth server and repeat the request with the same access token:
+
+```sh
+curl -i -H "Authorization: Bearer $ACCESS_TOKEN" http://127.0.0.1:8080/protected
+# HTTP/1.1 401 Unauthorized
+# {"error":"unauthorized"}
+```
+
+### Hot key rotation without restarting
+
+Rotate the signing key on your auth server (for example by sending `SIGHUP`), mint a new access token with the new `kid`, and call `/protected` without restarting `./protected_service`:
+
+```sh
+curl -sS -H "Authorization: Bearer $ROTATED_ACCESS_TOKEN" http://127.0.0.1:8080/protected
+# {"sub":"...","tenant_id":"...","place_id":"...","principal_kind":"interactive"}
+```
+
+When `nddev_auth_v1_verify_with_reason` reports `NDDEV_AUTH_REASON_KEY_UNKNOWN`, the service requests an asynchronous TLS 1.3 JWKS refresh via `nddev_auth_v1_refresh` and re-verifies once the updated keyset is loaded.
+
+### Self-contained end-to-end check
+
+Run the built-in test harness (starts a local TLS 1.3 JWKS and `/v1/auth/me` server, tests valid/invalid tokens, session revocation, and key rotation):
+
+```sh
+make -C examples/c23 DIST_DIR="$DIST_DIR" test
+```
+
+## Notes
+
+- Log `nddev_auth_v1_reason_name(reason)` only on the server; never send refusal reasons to the caller.
+- If keys cannot be loaded or have passed their hard TTL (`NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE`), return HTTP `503`, not `401`.
+- See [`docs/access-token.md`](access-token.md) for the full access-token contract.

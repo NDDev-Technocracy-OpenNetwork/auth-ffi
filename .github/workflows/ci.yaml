@@ -83,6 +83,27 @@ jobs:
       - name: Build and run C++23 binding test
         run: make -C bindings/cpp23 test
 
+      - name: Verify staged C++23 header alongside C23 header
+        run: cmp -s bindings/cpp23/include/nddev_auth.hpp dist/include/nddev_auth.hpp
+
+      - name: Build and run C23 protected service example
+        run: |
+          make -C examples/c23 test
+          readelf -d examples/c23/protected_service
+          if readelf -d examples/c23/protected_service | grep -Ei 'libssl|libcrypto'; then
+            echo "ERROR: OpenSSL dynamic dependency detected in C23 example!" >&2
+            exit 1
+          fi
+
+      - name: Build and run C++23 protected service example
+        run: |
+          make -C examples/cpp23 test
+          readelf -d examples/cpp23/protected_service
+          if readelf -d examples/cpp23/protected_service | grep -Ei 'libssl|libcrypto'; then
+            echo "ERROR: OpenSSL dynamic dependency detected in C++23 example!" >&2
+            exit 1
+          fi
+
   native-matrix:
     name: Native Matrix (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
@@ -138,6 +159,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force -Path dist/include, dist/lib | Out-Null
           Copy-Item include/nddev_auth.h dist/include/nddev_auth.h
+          Copy-Item bindings/cpp23/include/nddev_auth.hpp dist/include/nddev_auth.hpp
           Copy-Item target/release/nddev_auth_verify.dll dist/lib/nddev_auth_verify.dll
           Copy-Item target/release/nddev_auth_verify.dll.lib dist/lib/nddev_auth_verify.dll.lib
 
@@ -157,7 +179,7 @@ jobs:
           cmd /c "call `"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I dist\include bindings\c23\test_old_header.c /Fe:test_old_header.exe /link dist\lib\nddev_auth_verify.dll.lib"
           if ($LASTEXITCODE -ne 0) { throw "old header MSVC build failed" }
 
-          cmd /c "call `"$vcvars`" && cl /nologo /EHsc /W4 /WX /std:c++latest /I bindings\cpp23\include /I dist\include bindings\cpp23\test_nddev_auth.cpp /Fe:test_cpp23.exe /link dist\lib\nddev_auth_verify.dll.lib"
+          cmd /c "call `"$vcvars`" && cl /nologo /EHsc /W4 /WX /std:c++latest /I dist\include bindings\cpp23\test_nddev_auth.cpp /Fe:test_cpp23.exe /link dist\lib\nddev_auth_verify.dll.lib"
           if ($LASTEXITCODE -ne 0) { throw "C++23 MSVC build failed" }
 
           cargo run --locked -p auth-vectors -- --live live
