@@ -433,7 +433,7 @@ impl Builder {
             "default",
             &person
                 .clone()
-                .text("sub", "Анна e\u{301} \u{e9} 🗝 \u{2028}")
+                .text("sub", include_str!("../testdata/ru/subject.txt"))
                 .text("client_id", "a \"quoted\" \\ name / slash"),
             "Text is returned as it is, without Unicode normalization.",
         );
@@ -873,7 +873,11 @@ impl Builder {
                 "access-1\n",
                 "In some languages $ in a regular expression also matches before a newline.",
             ),
-            ("kid_not_ascii", "ключ", "Only ASCII."),
+            (
+                "kid_not_ascii",
+                include_str!("../testdata/ru/key-id.txt"),
+                "Only ASCII.",
+            ),
         ] {
             let token = self.mint_header(Fields::header(kid).json());
             self.refuse(name, MALFORMED, "H4", "header_kid", token, why);
@@ -1931,7 +1935,11 @@ impl Builder {
                 "[\"read\u{7f}\"]".to_owned(),
                 "U+007F is a control character.",
             ),
-            ("not_ascii", r#"["чтение"]"#.to_owned(), "Only ASCII."),
+            (
+                "not_ascii",
+                include_str!("../testdata/ru/scopes.json").to_owned(),
+                "Only ASCII.",
+            ),
             ("too_many", scopes(65), "65 scopes."),
         ] {
             self.refuse_fields(
