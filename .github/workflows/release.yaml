@@ -50,23 +50,26 @@ jobs:
           cargo test --manifest-path examples/rust/Cargo.toml --locked
 
       - name: Build release cdylib
-        run: cargo build --release -p nddev-auth-ffi --locked
+        run: cargo build --release -p oxi-auth-ffi --locked
 
       - name: Verify and package Unix archive
         if: runner.os != 'Windows'
         shell: bash
         run: |
           TAG="${GITHUB_REF_NAME//\//-}"
-          PKG_DIR="auth-ffi-${TAG}-${{ matrix.target }}"
+          PKG_DIR="oxi-auth-verify-${TAG}-${{ matrix.target }}"
           ./scripts/stage-artifacts.sh release "${PKG_DIR}"
+          cmp -s include/oxi_auth_verify.h "${PKG_DIR}/include/oxi_auth_verify.h"
+          cmp -s include/nddev_auth.h "${PKG_DIR}/include/nddev_auth.h"
+          cmp -s bindings/cpp23/include/oxi_auth_verify.hpp "${PKG_DIR}/include/oxi_auth_verify.hpp"
           cmp -s bindings/cpp23/include/nddev_auth.hpp "${PKG_DIR}/include/nddev_auth.hpp"
-          test -s "${PKG_DIR}/mojo/nddev_auth.mojo"
-          cp LICENSE README.md CHANGELOG.md "${PKG_DIR}/"
+          test -s "${PKG_DIR}/mojo/oxi_auth_verify.mojo"
+          cp LICENSE NOTICE README.md CHANGELOG.md "${PKG_DIR}/"
           cp -r vectors docs "${PKG_DIR}/"
           ABS_PKG_DIR="$(pwd)/${PKG_DIR}"
           if [ "$(uname -s)" = "Darwin" ]; then
-            otool -L "${PKG_DIR}/lib/libnddev_auth_verify.1.dylib"
-            if otool -L "${PKG_DIR}/lib/libnddev_auth_verify.1.dylib" | grep -Ei 'libssl|libcrypto'; then
+            otool -L "${PKG_DIR}/lib/liboxi_auth_verify.1.dylib"
+            if otool -L "${PKG_DIR}/lib/liboxi_auth_verify.1.dylib" | grep -Ei 'libssl|libcrypto'; then
               echo "ERROR: OpenSSL dependency detected!" >&2
               exit 1
             fi
@@ -75,8 +78,8 @@ jobs:
             make -C examples/c23 CC=clang DIST_DIR="${ABS_PKG_DIR}" clean all
             make -C examples/cpp23 CXX=clang++ DIST_DIR="${ABS_PKG_DIR}" clean all
           else
-            readelf -d "${PKG_DIR}/lib/libnddev_auth_verify.so.1"
-            if readelf -d "${PKG_DIR}/lib/libnddev_auth_verify.so.1" | grep -Ei 'libssl|libcrypto'; then
+            readelf -d "${PKG_DIR}/lib/liboxi_auth_verify.so.1"
+            if readelf -d "${PKG_DIR}/lib/liboxi_auth_verify.so.1" | grep -Ei 'libssl|libcrypto'; then
               echo "ERROR: OpenSSL dependency detected!" >&2
               exit 1
             fi
@@ -94,14 +97,16 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $tag = $env:GITHUB_REF_NAME -replace "/", "-"
-          $pkgDir = "auth-ffi-${tag}-${{ matrix.target }}"
+          $pkgDir = "oxi-auth-verify-${tag}-${{ matrix.target }}"
           New-Item -ItemType Directory -Force -Path "$pkgDir/include", "$pkgDir/lib", "$pkgDir/mojo", "release-assets" | Out-Null
+          Copy-Item include/oxi_auth_verify.h "$pkgDir/include/oxi_auth_verify.h"
           Copy-Item include/nddev_auth.h "$pkgDir/include/nddev_auth.h"
+          Copy-Item bindings/cpp23/include/oxi_auth_verify.hpp "$pkgDir/include/oxi_auth_verify.hpp"
           Copy-Item bindings/cpp23/include/nddev_auth.hpp "$pkgDir/include/nddev_auth.hpp"
-          Copy-Item bindings/mojo/nddev_auth.mojo "$pkgDir/mojo/nddev_auth.mojo"
-          Copy-Item target/release/nddev_auth_verify.dll "$pkgDir/lib/nddev_auth_verify.dll"
-          Copy-Item target/release/nddev_auth_verify.dll.lib "$pkgDir/lib/nddev_auth_verify.dll.lib"
-          Copy-Item LICENSE, README.md, CHANGELOG.md "$pkgDir/"
+          Copy-Item bindings/mojo/oxi_auth_verify.mojo "$pkgDir/mojo/oxi_auth_verify.mojo"
+          Copy-Item target/release/oxi_auth_verify.dll "$pkgDir/lib/oxi_auth_verify.dll"
+          Copy-Item target/release/oxi_auth_verify.dll.lib "$pkgDir/lib/oxi_auth_verify.dll.lib"
+          Copy-Item LICENSE, NOTICE, README.md, CHANGELOG.md "$pkgDir/"
           Copy-Item -Recurse vectors "$pkgDir/vectors"
           Copy-Item -Recurse docs "$pkgDir/docs"
 
@@ -109,7 +114,7 @@ jobs:
           $vsPath = & $vswhere -latest -property installationPath
           $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat"
 
-          cmd /c "call `"$vcvars`" && dumpbin /DEPENDENTS `"$pkgDir\lib\nddev_auth_verify.dll`"" | Tee-Object -Variable dumpOut
+          cmd /c "call `"$vcvars`" && dumpbin /DEPENDENTS `"$pkgDir\lib\oxi_auth_verify.dll`"" | Tee-Object -Variable dumpOut
           if ($LASTEXITCODE -ne 0) {
             throw "dumpbin failed with exit code $LASTEXITCODE"
           }
@@ -117,20 +122,20 @@ jobs:
             throw "OpenSSL dynamic dependency detected on Windows!"
           }
 
-          cmd /c "call `"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I `"$pkgDir\include`" bindings\c23\test_nddev_auth.c /Fe:test_c23.exe /link `"$pkgDir\lib\nddev_auth_verify.dll.lib`""
+          cmd /c "call `"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I `"$pkgDir\include`" bindings\c23\test_oxi_auth_verify.c /Fe:test_c23.exe /link `"$pkgDir\lib\oxi_auth_verify.dll.lib`""
           if ($LASTEXITCODE -ne 0) { throw "C23 MSVC build failed" }
 
-          cmd /c "call `"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I `"$pkgDir\include`" bindings\c23\test_old_header.c /Fe:test_old_header.exe /link `"$pkgDir\lib\nddev_auth_verify.dll.lib`""
+          cmd /c "call `"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I `"$pkgDir\include`" bindings\c23\test_old_header.c /Fe:test_old_header.exe /link `"$pkgDir\lib\oxi_auth_verify.dll.lib`""
           if ($LASTEXITCODE -ne 0) { throw "old header MSVC build failed" }
 
-          cmd /c "call `"$vcvars`" && cl /nologo /EHsc /W4 /WX /std:c++latest /I `"$pkgDir\include`" bindings\cpp23\test_nddev_auth.cpp /Fe:test_cpp23.exe /link `"$pkgDir\lib\nddev_auth_verify.dll.lib`""
+          cmd /c "call `"$vcvars`" && cl /nologo /EHsc /W4 /WX /std:c++latest /I `"$pkgDir\include`" bindings\cpp23\test_oxi_auth_verify.cpp /Fe:test_cpp23.exe /link `"$pkgDir\lib\oxi_auth_verify.dll.lib`""
           if ($LASTEXITCODE -ne 0) { throw "C++23 MSVC build failed" }
 
           cargo run --locked -p auth-vectors -- --live live
           if ($LASTEXITCODE -ne 0) { throw "vector generation failed" }
 
           $env:PATH = "$(Resolve-Path "$pkgDir\lib");$env:PATH"
-          .\test_c23.exe live (Resolve-Path "$pkgDir\lib\nddev_auth_verify.dll")
+          .\test_c23.exe live (Resolve-Path "$pkgDir\lib\oxi_auth_verify.dll")
           if ($LASTEXITCODE -ne 0) { throw "C23 smoke test failed" }
           .\test_old_header.exe live
           if ($LASTEXITCODE -ne 0) { throw "old header test failed" }
@@ -139,14 +144,15 @@ jobs:
 
           Compress-Archive -Path $pkgDir -DestinationPath "release-assets/${pkgDir}.zip"
 
-      # The same files for every platform, so one of them is enough.
-      - name: Package the verifier crates
+      # Platform-independent packages built once on Linux x86_64.
+      - name: Package the Rust verifier crates
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |
-          cargo package -p nddev-auth-verifier-core -p nddev-auth-verifier --locked
-          cp "${CARGO_TARGET_DIR:-target}"/package/nddev-auth-verifier-core-*.crate release-assets/
-          cp "${CARGO_TARGET_DIR:-target}"/package/nddev-auth-verifier-*.crate release-assets/
-          ./scripts/check-no-rule-switch.sh "auth-ffi-${GITHUB_REF_NAME//\//-}-${{ matrix.target }}/lib/libnddev_auth_verify.so.1"
+          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          cargo package -p oxi-auth-verify-core -p oxi-auth-verify --locked
+          cp "${CARGO_TARGET_DIR:-target}/package/oxi-auth-verify-core-${VERSION}.crate" release-assets/
+          cp "${CARGO_TARGET_DIR:-target}/package/oxi-auth-verify-${VERSION}.crate" release-assets/
+          ./scripts/check-no-rule-switch.sh "oxi-auth-verify-${GITHUB_REF_NAME//\//-}-${{ matrix.target }}/lib/liboxi_auth_verify.so.1"
 
       - name: Install R
         if: matrix.target == 'x86_64-unknown-linux-gnu'
@@ -165,16 +171,43 @@ jobs:
           VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
           grep -Fxq "Version: ${VERSION}" bindings/r/DESCRIPTION
           TAG="${GITHUB_REF_NAME//\//-}"
-          ABS_PKG_DIR="${ROOT_DIR}/auth-ffi-${TAG}-${{ matrix.target }}"
+          ABS_PKG_DIR="${ROOT_DIR}/oxi-auth-verify-${TAG}-${{ matrix.target }}"
           R_WORK="$(mktemp -d)"
           (cd "${R_WORK}" && R CMD build "${ROOT_DIR}/bindings/r")
-          TARBALL="${R_WORK}/nddevauth_${VERSION}.tar.gz"
+          TARBALL="${R_WORK}/oxiauthverify_${VERSION}.tar.gz"
           test -f "${TARBALL}"
           cp "${TARBALL}" release-assets/
           mkdir -p "${R_WORK}/lib"
-          NDDEV_AUTH_PREFIX="${ABS_PKG_DIR}" R CMD INSTALL --library="${R_WORK}/lib" "release-assets/nddevauth_${VERSION}.tar.gz"
-          R_LIBS="${R_WORK}/lib" Rscript -e 'stopifnot(nddevauth::nddev_auth_abi_version() == 65538L)'
+          OXI_AUTH_VERIFY_PREFIX="${ABS_PKG_DIR}" R CMD INSTALL --library="${R_WORK}/lib" "release-assets/oxiauthverify_${VERSION}.tar.gz"
+          R_LIBS="${R_WORK}/lib" Rscript -e 'stopifnot(oxiauthverify::oxi_auth_verify_abi_version() == 65538L)'
           rm -rf "${R_WORK}"
+
+      - name: Install uv (Python)
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+
+      - name: Package Python wheel and sdist
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          ROOT_DIR="$(pwd)"
+          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          grep -Fxq "version = \"${VERSION}\"" bindings/python/pyproject.toml
+          (cd bindings/python && uv build --out-dir "${ROOT_DIR}/release-assets")
+          test -f "release-assets/oxi_auth_verify-${VERSION}-py3-none-any.whl"
+          test -f "release-assets/oxi_auth_verify-${VERSION}.tar.gz"
+
+      - name: Install Bun
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Package TypeScript .tgz
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          ROOT_DIR="$(pwd)"
+          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          grep -Fq "\"version\": \"${VERSION}\"" bindings/typescript/package.json
+          (cd bindings/typescript && bun install --frozen-lockfile && bun run build && bun pm pack --destination "${ROOT_DIR}/release-assets")
+          test -f "release-assets/oxi-auth-verify-${VERSION}.tgz"
 
       - name: Upload target archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -205,11 +238,29 @@ jobs:
           pattern: release-*
           merge-multiple: true
 
-      - name: Copy standalone C23 and C++23 headers and generate SHA-256 checksums
+      - name: Copy standalone headers and generate SHA-256 checksums
         run: |
+          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          cp include/oxi_auth_verify.h release-bundle/oxi_auth_verify.h
           cp include/nddev_auth.h release-bundle/nddev_auth.h
+          cp bindings/cpp23/include/oxi_auth_verify.hpp release-bundle/oxi_auth_verify.hpp
           cp bindings/cpp23/include/nddev_auth.hpp release-bundle/nddev_auth.hpp
-          (cd release-bundle && sha256sum auth-ffi-* nddev-auth-verifier-core-*.crate nddev-auth-verifier-*.crate nddevauth_*.tar.gz nddev_auth.h nddev_auth.hpp > SHA256SUMS.txt)
+          (
+            cd release-bundle
+            sha256sum \
+              oxi-auth-verify-*.tar.gz \
+              oxi-auth-verify-*.zip \
+              "oxi-auth-verify-core-${VERSION}.crate" \
+              "oxi-auth-verify-${VERSION}.crate" \
+              "oxiauthverify_${VERSION}.tar.gz" \
+              "oxi_auth_verify-${VERSION}-py3-none-any.whl" \
+              "oxi_auth_verify-${VERSION}.tar.gz" \
+              "oxi-auth-verify-${VERSION}.tgz" \
+              oxi_auth_verify.h \
+              nddev_auth.h \
+              oxi_auth_verify.hpp \
+              nddev_auth.hpp > SHA256SUMS.txt
+          )
           cat release-bundle/SHA256SUMS.txt
 
       - name: Attest build provenance
