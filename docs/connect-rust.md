@@ -10,10 +10,13 @@ For a live request, use a fresh access token from your issuer. The [test vectors
 
 Neither crate is published on crates.io. Depend on a release tag directly, or download `oxi-auth-verify-*.crate` and `oxi-auth-verify-core-*.crate` from [GitHub Releases](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases) and verify their hashes against `SHA256SUMS.txt`.
 
-With Axum support:
+For a new Axum project, run `cargo new --bin protected-service`, then add the following entries under `[dependencies]` in `protected-service/Cargo.toml`.
 
 ```toml
 [dependencies]
+axum = "0.8"
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
 oxi-auth-verify = { git = "https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify", tag = "v0.4.0", features = ["axum"] }
 ```
 
@@ -97,7 +100,7 @@ With `features = ["axum"]`, handlers take `LocalJwksPrincipal` directly. The ext
 2. Calls `TokenVerifier::verify_bearer`, automatically rejecting DPoP-bound tokens (`cnf_jkt.is_some()`).
 3. Maps missing/invalid/DPoP-bound tokens to HTTP `401 Unauthorized` JSON (`{"error": ..., "message": ...}`) and missing/expired JWKS to HTTP `503 Service Unavailable` (`{"error": "keys_unavailable", ...}`).
 
-Your router state can be `TokenVerifier` directly, any type implementing `FromRef<S> for TokenVerifier`, or `Arc<S>`:
+For a runnable service, put the following code in `src/main.rs`. The router shares one verifier across all requests.
 
 ```rust
 use std::sync::Arc;
@@ -132,7 +135,26 @@ fn router(verifier: TokenVerifier) -> Router {
         .route("/protected", get(protected))
         .with_state(state)
 }
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let issuer = std::env::var("AUTH_ISSUER")?;
+    let audience = std::env::var("AUTH_AUDIENCE")?;
+    let policy = AccessPolicy::new(
+        &issuer,
+        &audience,
+        &[PrincipalKind::Interactive, PrincipalKind::Service],
+    )?;
+    let verifier = TokenVerifier::new(&std::env::var("AUTH_JWKS_URL")?, policy)?;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
+    axum::serve(listener, router(verifier)).await?;
+    Ok(())
+}
 ```
+
+Set `AUTH_ISSUER`, `AUTH_AUDIENCE` and `AUTH_JWKS_URL` as described below. Run `cargo run` from the project directory. The service listens at `http://127.0.0.1:8080/protected`. A request without an Authorization header returns 401.
+
+For tests against the bundled vectors, use `verifier.with_clock(move || now)` with the `i64` timestamp from `tokens.json`. Keep the real clock in a running service.
 
 ## Example Service
 

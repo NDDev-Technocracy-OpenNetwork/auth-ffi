@@ -8,13 +8,13 @@ Security fixes are released for the latest minor version of `oxi-auth-verify` (`
 
 Please **do not** report security vulnerabilities through public GitHub issues or pull requests.
 
-Use GitHub's private vulnerability reporting on the repository's **Security** tab (`Security -> Advisories -> Report a vulnerability`), or email `security@nddev.ai` with:
+On the repository's **Security** tab, select **Advisories**, then **Report a vulnerability**. Include the following details.
 
 - A clear description of the issue and affected language binding(s) or crate(s)
 - Minimal reproduction steps or a failing test vector
 - Any relevant version numbers, target platforms, or impact assessment
 
-We aim to acknowledge reports within 48 hours and coordinate a fix and disclosure timeline with you.
+We coordinate fixes and disclosure with the reporter in the private advisory.
 
 ## Security Guarantees & Boundaries
 
