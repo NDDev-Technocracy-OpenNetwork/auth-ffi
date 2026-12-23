@@ -22,6 +22,18 @@ Without Axum (any async runtime on Tokio):
 oxi-auth-verify = { git = "https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify", tag = "v0.4.0" }
 ```
 
+### Upgrading the offline verifier from 0.3.0
+
+Keep the dependency name `nddev-auth-verifier-core` and use the Git URL and
+`v0.4.0` tag shown above. Existing `nddev_auth_verifier_core` imports still work.
+The deprecated crate re-exports the entire public API of `oxi-auth-verify-core`.
+With both crates from the same source and version, keys, policies, tokens and
+errors pass between them without conversion.
+
+Before the planned removal in `1.0.0`, rename the dependency to
+`oxi-auth-verify-core` and replace `nddev_auth_verifier_core` with
+`oxi_auth_verify_core` in imports.
+
 ## `TokenVerifier`
 
 Build one `AccessPolicy` and one `TokenVerifier` at startup. Clones of `TokenVerifier` share the same cached key set and background loader.

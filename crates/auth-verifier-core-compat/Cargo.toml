@@ -1,0 +1,22 @@
+[package]
+name = "nddev-auth-verifier-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Deprecated compatibility facade for oxi-auth-verify-core"
+exclude = ["tests/"]
+
+[badges]
+maintenance = { status = "deprecated" }
+
+[dependencies]
+oxi-auth-verify-core = { version = "0.4.0", path = "../auth-verifier-core" }
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

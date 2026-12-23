@@ -1017,6 +1017,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "nddev-auth-verifier-core"
+version = "0.4.0"
+dependencies = [
+ "oxi-auth-verify-core",
+ "serde_json",
+]
+
+[[package]]
 name = "nom"
 version = "7.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
