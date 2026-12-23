@@ -57,8 +57,10 @@ int main(int argc, char** argv) {
     if (oxi::auth::verify::abi_version() != OXI_AUTH_VERIFY_V1_ABI_VERSION) {
         fail("wrong ABI version", directory);
     }
+    const auto legacy = nddev::auth::v1::Verifier::open("{}");
     if (nddev::auth::v1::abi_version() != NDDEV_AUTH_V1_ABI_VERSION ||
-        nddev::auth::v1::Status::Ok != Status::Ok) {
+        legacy.has_value() || legacy.error() != nddev::auth::v1::Status::InvalidArgument ||
+        static_cast<int32_t>(legacy.error()) != NDDEV_AUTH_STATUS_INVALID_ARGUMENT) {
         fail("deprecated nddev_auth.hpp compatibility mismatch", directory);
     }
 
