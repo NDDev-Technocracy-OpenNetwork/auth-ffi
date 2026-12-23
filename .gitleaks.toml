@@ -1,0 +1,10 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic contract v3 JWT test vectors (issuer.example.test / api.example.test)"
+paths = [
+    '''^vectors/tokens\.json$''',
+    '''^crates/auth-verifier/tests/service\.rs$''',
+]
+rules = ["jwt", "generic-api-key"]

@@ -197,7 +197,7 @@ pub struct AccessToken {
 /// # Example
 ///
 /// ```no_run
-/// use nddev_auth_verifier_core::{AccessPolicy, KeySet, PrincipalKind, verify_access_token};
+/// use oxi_auth_verify_core::{AccessPolicy, KeySet, PrincipalKind, verify_access_token};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// # let (jwks, token, now) = (b"", b"", 0);

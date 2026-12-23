@@ -5,17 +5,17 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use arc_swap::ArcSwap;
-use nddev_auth_verifier_core::{AccessToken, KeySet, Reason, verify_access_token};
+use oxi_auth_verify_core::{AccessToken, KeySet, Reason, verify_access_token};
 use serde::Serialize;
 
 use crate::policy::Policy;
 use crate::runtime::{NetTaskControl, build_https_client};
 use crate::{
-    NDDEV_AUTH_STATUS_INTERNAL, NDDEV_AUTH_STATUS_INVALID_HANDLE, NDDEV_AUTH_STATUS_INVALID_TOKEN,
-    NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE, NDDEV_AUTH_STATUS_OK,
+    OXI_AUTH_VERIFY_STATUS_INTERNAL, OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE, OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN,
+    OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE, OXI_AUTH_VERIFY_STATUS_OK,
 };
 
-/// Version of the answer of `nddev_auth_v1_verify`.
+/// Version of the answer of `oxi_auth_verify_v1_verify`.
 const ANSWER_SCHEMA_VERSION: u32 = 3;
 
 /// Why there is no answer: a status, and the reason if the token was refused.
@@ -109,18 +109,18 @@ impl VerifierEntry {
     /// Enqueues or coalesces a background JWKS refresh without blocking on network I/O.
     pub(crate) fn trigger_refresh(&self) -> i32 {
         if self.closed.load(Ordering::Acquire) {
-            return NDDEV_AUTH_STATUS_INVALID_HANDLE;
+            return OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE;
         }
         if let Some(net) = &self.net_task {
             net.trigger_refresh();
         }
-        NDDEV_AUTH_STATUS_OK
+        OXI_AUTH_VERIFY_STATUS_OK
     }
 
     /// Performs 100% local, lock-free JWT verification against the atomic JWKS snapshot.
     pub(crate) fn verify(&self, jwt: &[u8]) -> Result<Vec<u8>, Failure> {
         if self.closed.load(Ordering::Acquire) {
-            return Err((NDDEV_AUTH_STATUS_INVALID_HANDLE, None));
+            return Err((OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE, None));
         }
 
         // Missing and old keys are downloaded by the background task on its own schedule. A
@@ -128,17 +128,17 @@ impl VerifierEntry {
         let guard = self.state.load();
         let snap = match guard.as_ref() {
             KeysetState::Cold => {
-                return Err((NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE, None));
+                return Err((OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE, None));
             }
             KeysetState::Ready(snap) => snap,
         };
 
         let now_mono = Instant::now();
         if snap.hard_expire_at.is_some_and(|exp| now_mono >= exp) {
-            return Err((NDDEV_AUTH_STATUS_KEYSET_UNAVAILABLE, None));
+            return Err((OXI_AUTH_VERIFY_STATUS_KEYSET_UNAVAILABLE, None));
         }
 
-        let internal = (NDDEV_AUTH_STATUS_INTERNAL, None);
+        let internal = (OXI_AUTH_VERIFY_STATUS_INTERNAL, None);
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| internal)?;
         let now = i64::try_from(now.as_secs()).map_err(|_| internal)?;
 
@@ -152,7 +152,7 @@ impl VerifierEntry {
                 if refused.reason() == Reason::KeyUnknown {
                     self.maybe_trigger_unknown_kid_refresh(now_mono);
                 }
-                Err((NDDEV_AUTH_STATUS_INVALID_TOKEN, Some(refused.reason())))
+                Err((OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN, Some(refused.reason())))
             }
         }
     }

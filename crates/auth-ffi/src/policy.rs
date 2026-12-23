@@ -1,6 +1,6 @@
 //! The JSON policy of the C ABI: what a token must say, and where the keys come from.
 
-use nddev_auth_verifier_core::{AccessPolicy, KeySet, PrincipalKind};
+use oxi_auth_verify_core::{AccessPolicy, KeySet, PrincipalKind};
 use serde::{Deserialize, Deserializer};
 use serde_json::value::RawValue;
 use url::Url;

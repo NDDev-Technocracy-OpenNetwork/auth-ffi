@@ -1,5 +1,5 @@
 [package]
-name = "nddev-auth-verifier-core"
+name = "oxi-auth-verify-core"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,7 +10,7 @@ description = "Checks Ed25519 and ML-DSA access tokens and says who is calling"
 exclude = ["tests/"]
 
 [lib]
-name = "nddev_auth_verifier_core"
+name = "oxi_auth_verify_core"
 path = "src/lib.rs"
 
 [dependencies]

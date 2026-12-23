@@ -22,6 +22,7 @@ env:
   MOJO_LIBS_SHA256: 2ad093a25f83f4234d7f87ca036c8989e8f8ba85f92348bf05089f725a063287
 
 jobs:
+  # Job 1 of 8
   linux-x86_64-gate:
     name: Linux x86_64 Gate (Rust + Header + Zero-OpenSSL + C23/C++23)
     runs-on: ubuntu-24.04
@@ -38,51 +39,99 @@ jobs:
           gcc --version | head -n 1
           g++ --version | head -n 1
 
-      - name: Run Rust unit, conformance, header-sync, FFI, and HTTPS tests
-        run: cargo test --workspace --locked
+      - name: Run Rust unit, conformance, header-sync, FFI, verifier, example, and HTTPS tests
+        run: |
+          cargo test --workspace --locked
+          cargo test --workspace --all-features --locked
+          cargo test --manifest-path examples/rust/Cargo.toml --locked
 
       - name: Run Clippy with -D warnings
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-
-      - name: Verify zero OpenSSL, native-tls, and ring in runtime dependency tree
         run: |
-          tree_out="$(cargo tree -p nddev-auth-ffi -e normal --locked)"
-          echo "$tree_out"
-          if echo "$tree_out" | grep -E 'openssl-sys|native-tls|\bring\b'; then
-            echo "ERROR: Prohibited TLS dependency found in nddev-auth-ffi!" >&2
-            exit 1
-          fi
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+      - name: Verify zero OpenSSL, native-tls, and ring in runtime dependency trees
+        run: |
+          for pkg in oxi-auth-ffi oxi-auth-verify; do
+            echo "=== ${pkg} ==="
+            tree_out="$(cargo tree -p "${pkg}" -e normal --all-features --locked)"
+            echo "${tree_out}"
+            if echo "${tree_out}" | grep -E 'openssl-sys|native-tls|\bring\b'; then
+              echo "ERROR: Prohibited TLS dependency found in ${pkg}!" >&2
+              exit 1
+            fi
+          done
 
       - name: Build release cdylib and stage SONAME artifacts
         run: |
-          cargo build --release -p nddev-auth-ffi --locked
+          cargo build --release -p oxi-auth-ffi --locked
           ./scripts/stage-artifacts.sh release dist
 
-      - name: Verify that the published crate and the library have no rule switch
-        run: ./scripts/check-no-rule-switch.sh dist/lib/libnddev_auth_verify.so.1
+      - name: Verify that the published crates and the library have no rule switch
+        run: ./scripts/check-no-rule-switch.sh dist/lib/liboxi_auth_verify.so.1
 
-      - name: Verify ELF SONAME, zero libssl/libcrypto, and strict symbol allowlist
+      - name: Verify ELF SONAME, zero libssl/libcrypto, and strict 14-symbol allowlist
         run: |
-          readelf -d dist/lib/libnddev_auth_verify.so.1
-          if readelf -d dist/lib/libnddev_auth_verify.so.1 | grep -Ei 'libssl|libcrypto'; then
+          readelf -d dist/lib/liboxi_auth_verify.so.1
+          if readelf -d dist/lib/liboxi_auth_verify.so.1 | grep -Ei 'libssl|libcrypto'; then
             echo "ERROR: OpenSSL dynamic dependency detected!" >&2
             exit 1
           fi
-          readelf -d dist/lib/libnddev_auth_verify.so.1 | grep -F '[libnddev_auth_verify.so.1]'
-          exported="$(readelf --dyn-syms -W dist/lib/libnddev_auth_verify.so.1 | awk '$5 == "GLOBAL" && $7 != "UND" {print $8}' | sort)"
-          expected="$(printf '%s\n' nddev_auth_v1_abi_version nddev_auth_v1_close nddev_auth_v1_open nddev_auth_v1_reason_name nddev_auth_v1_refresh nddev_auth_v1_verify nddev_auth_v1_verify_with_reason)"
+          readelf -d dist/lib/liboxi_auth_verify.so.1 | grep -F '[liboxi_auth_verify.so.1]'
+          exported="$(readelf --dyn-syms -W dist/lib/liboxi_auth_verify.so.1 | awk '$5 == "GLOBAL" && $7 != "UND" {print $8}' | sort)"
+          expected="$(printf '%s\n' \
+            nddev_auth_v1_abi_version \
+            nddev_auth_v1_close \
+            nddev_auth_v1_open \
+            nddev_auth_v1_reason_name \
+            nddev_auth_v1_refresh \
+            nddev_auth_v1_verify \
+            nddev_auth_v1_verify_with_reason \
+            oxi_auth_verify_v1_abi_version \
+            oxi_auth_verify_v1_close \
+            oxi_auth_verify_v1_open \
+            oxi_auth_verify_v1_reason_name \
+            oxi_auth_verify_v1_refresh \
+            oxi_auth_verify_v1_verify \
+            oxi_auth_verify_v1_verify_with_reason)"
           if [ "$exported" != "$expected" ]; then
             echo "ERROR: Unexpected exported symbols:" >&2
             echo "$exported" >&2
             exit 1
           fi
 
-      - name: Build and run C23 binding test
+      - name: Verify staged C23, C++23, and compatibility headers
+        run: |
+          cmp -s include/oxi_auth_verify.h dist/include/oxi_auth_verify.h
+          cmp -s include/nddev_auth.h dist/include/nddev_auth.h
+          cmp -s bindings/cpp23/include/oxi_auth_verify.hpp dist/include/oxi_auth_verify.hpp
+          cmp -s bindings/cpp23/include/nddev_auth.hpp dist/include/nddev_auth.hpp
+
+      - name: Build and run C23 binding test (new + old compatibility header)
         run: make -C bindings/c23 test
 
       - name: Build and run C++23 binding test
         run: make -C bindings/cpp23 test
 
+      - name: Build and run C23 protected service example
+        run: |
+          make -C examples/c23 test
+          readelf -d examples/c23/protected_service
+          if readelf -d examples/c23/protected_service | grep -Ei 'libssl|libcrypto'; then
+            echo "ERROR: OpenSSL dynamic dependency detected in C23 example!" >&2
+            exit 1
+          fi
+
+      - name: Build and run C++23 protected service example
+        run: |
+          make -C examples/cpp23 test
+          readelf -d examples/cpp23/protected_service
+          if readelf -d examples/cpp23/protected_service | grep -Ei 'libssl|libcrypto'; then
+            echo "ERROR: OpenSSL dynamic dependency detected in C++23 example!" >&2
+            exit 1
+          fi
+
+  # Jobs 2-4 of 8
   native-matrix:
     name: Native Matrix (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
@@ -103,10 +152,12 @@ jobs:
           persist-credentials: false
 
       - name: Run Rust test suite
-        run: cargo test --workspace --locked
+        run: |
+          cargo test --workspace --all-features --locked
+          cargo test --manifest-path examples/rust/Cargo.toml --locked
 
       - name: Build release cdylib
-        run: cargo build --release -p nddev-auth-ffi --locked
+        run: cargo build --release -p oxi-auth-ffi --locked
 
       - name: Verify zero OpenSSL and run C23/C++23 tests (Unix)
         if: runner.os != 'Windows'
@@ -114,16 +165,16 @@ jobs:
         run: |
           ./scripts/stage-artifacts.sh release dist
           if [ "$(uname -s)" = "Darwin" ]; then
-            otool -L dist/lib/libnddev_auth_verify.1.dylib
-            if otool -L dist/lib/libnddev_auth_verify.1.dylib | grep -Ei 'libssl|libcrypto'; then
+            otool -L dist/lib/liboxi_auth_verify.1.dylib
+            if otool -L dist/lib/liboxi_auth_verify.1.dylib | grep -Ei 'libssl|libcrypto'; then
               echo "ERROR: OpenSSL dynamic dependency detected!" >&2
               exit 1
             fi
             make -C bindings/c23 CC=clang test
             make -C bindings/cpp23 CXX=clang++ test
           else
-            readelf -d dist/lib/libnddev_auth_verify.so.1
-            if readelf -d dist/lib/libnddev_auth_verify.so.1 | grep -Ei 'libssl|libcrypto'; then
+            readelf -d dist/lib/liboxi_auth_verify.so.1
+            if readelf -d dist/lib/liboxi_auth_verify.so.1 | grep -Ei 'libssl|libcrypto'; then
               echo "ERROR: OpenSSL dynamic dependency detected!" >&2
               exit 1
             fi
@@ -137,34 +188,37 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force -Path dist/include, dist/lib | Out-Null
+          Copy-Item include/oxi_auth_verify.h dist/include/oxi_auth_verify.h
           Copy-Item include/nddev_auth.h dist/include/nddev_auth.h
-          Copy-Item target/release/nddev_auth_verify.dll dist/lib/nddev_auth_verify.dll
-          Copy-Item target/release/nddev_auth_verify.dll.lib dist/lib/nddev_auth_verify.dll.lib
+          Copy-Item bindings/cpp23/include/oxi_auth_verify.hpp dist/include/oxi_auth_verify.hpp
+          Copy-Item bindings/cpp23/include/nddev_auth.hpp dist/include/nddev_auth.hpp
+          Copy-Item target/release/oxi_auth_verify.dll dist/lib/oxi_auth_verify.dll
+          Copy-Item target/release/oxi_auth_verify.dll.lib dist/lib/oxi_auth_verify.dll.lib
 
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vsPath = & $vswhere -latest -property installationPath
           $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat"
 
-          cmd /c "call `"$vcvars`" && dumpbin /DEPENDENTS dist\lib\nddev_auth_verify.dll" | Tee-Object -Variable dumpOut
+          cmd /c "call `"$vcvars`" && dumpbin /DEPENDENTS dist\lib\oxi_auth_verify.dll" | Tee-Object -Variable dumpOut
           if ($LASTEXITCODE -ne 0) { throw "dumpbin failed with exit code $LASTEXITCODE" }
           if ($dumpOut -match "libssl|libcrypto|ssleay|libeay") {
             throw "OpenSSL dynamic dependency detected on Windows!"
           }
 
-          cmd /c "call `"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I dist\include bindings\c23\test_nddev_auth.c /Fe:test_c23.exe /link dist\lib\nddev_auth_verify.dll.lib"
+          cmd /c "call `"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I dist\include bindings\c23\test_oxi_auth_verify.c /Fe:test_c23.exe /link dist\lib\oxi_auth_verify.dll.lib"
           if ($LASTEXITCODE -ne 0) { throw "C23 MSVC build failed" }
 
-          cmd /c "call `"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I dist\include bindings\c23\test_old_header.c /Fe:test_old_header.exe /link dist\lib\nddev_auth_verify.dll.lib"
+          cmd /c "call `"$vcvars`" && cl /nologo /W4 /WX /std:clatest /I dist\include bindings\c23\test_old_header.c /Fe:test_old_header.exe /link dist\lib\oxi_auth_verify.dll.lib"
           if ($LASTEXITCODE -ne 0) { throw "old header MSVC build failed" }
 
-          cmd /c "call `"$vcvars`" && cl /nologo /EHsc /W4 /WX /std:c++latest /I bindings\cpp23\include /I dist\include bindings\cpp23\test_nddev_auth.cpp /Fe:test_cpp23.exe /link dist\lib\nddev_auth_verify.dll.lib"
+          cmd /c "call `"$vcvars`" && cl /nologo /EHsc /W4 /WX /std:c++latest /I dist\include bindings\cpp23\test_oxi_auth_verify.cpp /Fe:test_cpp23.exe /link dist\lib\oxi_auth_verify.dll.lib"
           if ($LASTEXITCODE -ne 0) { throw "C++23 MSVC build failed" }
 
           cargo run --locked -p auth-vectors -- --live live
           if ($LASTEXITCODE -ne 0) { throw "vector generation failed" }
 
           $env:PATH = "$(Resolve-Path dist\lib);$env:PATH"
-          .\test_c23.exe live (Resolve-Path dist\lib\nddev_auth_verify.dll)
+          .\test_c23.exe live (Resolve-Path dist\lib\oxi_auth_verify.dll)
           if ($LASTEXITCODE -ne 0) { throw "C23 smoke test failed" }
           .\test_old_header.exe live
           if ($LASTEXITCODE -ne 0) { throw "old header test failed" }
@@ -190,11 +244,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "pub get failed" }
           cargo run --manifest-path ../../Cargo.toml --locked -p auth-vectors -- --live live
           if ($LASTEXITCODE -ne 0) { throw "vector generation failed" }
-          $env:NDDEV_AUTH_LIBRARY = Resolve-Path ..\..\dist\lib\nddev_auth_verify.dll
-          $env:NDDEV_AUTH_LIVE = "live"
+          $env:OXI_AUTH_VERIFY_LIB = Resolve-Path ..\..\dist\lib\oxi_auth_verify.dll
+          $env:OXI_AUTH_LIVE = "live"
           dart test
           if ($LASTEXITCODE -ne 0) { throw "Dart binding test failed" }
 
+  # Job 5 of 8
   r-binding:
     name: R Binding (Linux x86_64)
     runs-on: ubuntu-24.04
@@ -216,7 +271,7 @@ jobs:
 
       - name: Build release cdylib and stage SONAME artifacts
         run: |
-          cargo build --release -p nddev-auth-ffi --locked
+          cargo build --release -p oxi-auth-ffi --locked
           ./scripts/stage-artifacts.sh release dist
 
       - name: Install from directory and tarball, then run R binding test
@@ -224,6 +279,10 @@ jobs:
           R --version | head -n 1
           make -C bindings/r test
 
+      - name: Run R protected service example integration test
+        run: make -C examples/r test
+
+  # Job 6 of 8
   mojo-binding:
     name: Mojo Binding (Linux x86_64)
     runs-on: ubuntu-24.04
@@ -246,14 +305,19 @@ jobs:
 
       - name: Build release cdylib and stage SONAME artifacts
         run: |
-          cargo build --release -p nddev-auth-ffi --locked
+          cargo build --release -p oxi-auth-ffi --locked
           ./scripts/stage-artifacts.sh release dist
+          cmp -s bindings/mojo/oxi_auth_verify.mojo dist/mojo/oxi_auth_verify.mojo
 
       - name: Run Mojo binding test
         run: |
           mojo --version
           make -C bindings/mojo test
 
+      - name: Run Mojo protected service example test
+        run: make -C examples/mojo test
+
+  # Job 7 of 8
   dart-binding:
     name: Dart Binding (Linux x86_64)
     runs-on: ubuntu-24.04
@@ -274,7 +338,7 @@ jobs:
 
       - name: Build release cdylib and stage SONAME artifacts
         run: |
-          cargo build --release -p nddev-auth-ffi --locked
+          cargo build --release -p oxi-auth-ffi --locked
           ./scripts/stage-artifacts.sh release dist
 
       - name: Run Dart binding test
@@ -285,3 +349,80 @@ jobs:
 
       - name: Measure one call
         run: make -C bindings/dart benchmark
+
+      - name: Lint and test Dart example service
+        run: make -C examples/dart lint test
+
+  # Job 8 of 8
+  polyglot-native:
+    name: Polyglot Native (Go 1.27 + Python + TypeScript)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check installation commands against the release version
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"
+          module="$(sed -n 's/^module //p' bindings/go/go.mod)"
+          base="https://${module%/bindings/go}/releases/download/v${version}"
+          for guide in README.md docs/connect-go.md; do
+            grep -Fxq "go get ${module}@v${version}" "${guide}"
+          done
+          for guide in README.md docs/connect-python.md; do
+            grep -Fxq "uv pip install ${base}/oxi_auth_verify-${version}-py3-none-any.whl" "${guide}"
+          done
+          for guide in README.md docs/connect-typescript.md; do
+            grep -Fxq "bun add ${base}/oxi-auth-verify-${version}.tgz" "${guide}"
+          done
+
+      - name: Install Go 1.27
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: bindings/go/go.mod
+
+      - name: Test Go binding and example service with -race
+        run: |
+          go version
+          (cd bindings/go && go vet ./... && go test -race ./...)
+          (cd examples/go && go vet ./... && go test -race ./...)
+
+      - name: Install uv (Python)
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+
+      - name: Lint, typecheck, test, and wheel-smoke Python binding and example
+        run: |
+          (cd bindings/python && uv sync --frozen && uv run ruff check . && uv run ty check && uv run pytest)
+          uv run --project bindings/python pytest examples/python/test_protected_service.py
+          work="$(mktemp -d)"
+          trap 'rm -rf "${work}"' EXIT
+          (cd bindings/python && uv build --wheel --out-dir "${work}/dist")
+          uv venv "${work}/venv" --python 3.13
+          uv pip install --python "${work}/venv/bin/python" "${work}"/dist/oxi_auth_verify-*.whl
+          cp bindings/python/tests/project/main.py vectors/tokens.json vectors/jwks.json "${work}/"
+          (cd "${work}" && "${work}/venv/bin/python" main.py)
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Install Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Lint, test, and pack-smoke TypeScript binding and example (Bun + Node)
+        run: |
+          bun --version
+          node --version
+          (cd bindings/typescript && bun install --frozen-lockfile && bun run check && bun test && bun run build)
+          bun test examples/typescript/service.test.ts
+          node --test examples/typescript/service.test.ts
+          work="$(mktemp -d)"
+          trap 'rm -rf "${work}"' EXIT
+          (cd bindings/typescript && bun pm pack --destination "${work}")
+          mkdir -p "${work}/app"
+          cp bindings/typescript/tests/project/main.mjs vectors/tokens.json vectors/jwks.json "${work}/app/"
+          (cd "${work}/app" && bun init -y >/dev/null && bun add "${work}"/oxi-auth-verify-*.tgz && bun run main.mjs && node main.mjs)

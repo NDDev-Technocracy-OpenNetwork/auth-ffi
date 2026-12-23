@@ -1,5 +1,5 @@
 [package]
-name = "nddev-auth-ffi"
+name = "oxi-auth-ffi"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,14 +9,14 @@ authors.workspace = true
 description = "C ABI that checks Ed25519 and ML-DSA access tokens, for C23, C++23, R, Mojo and Dart"
 
 [lib]
-name = "nddev_auth_verify"
+name = "oxi_auth_verify"
 crate-type = ["cdylib", "rlib"]
 path = "src/lib.rs"
 
 [dependencies]
 arc-swap.workspace = true
 http.workspace = true
-nddev-auth-verifier-core = { path = "../auth-verifier-core" }
+oxi-auth-verify-core = { path = "../auth-verifier-core" }
 reqwest.workspace = true
 rustls.workspace = true
 rustls-pki-types.workspace = true

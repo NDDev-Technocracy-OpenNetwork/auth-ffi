@@ -1,9 +1,11 @@
 /target
-/bindings/c23/test_nddev_auth
+/bindings/c23/test_oxi_auth_verify
 /bindings/c23/test_old_header
 /bindings/c23/live
-/bindings/cpp23/test_nddev_auth
+/bindings/cpp23/test_oxi_auth_verify
 /bindings/cpp23/live
+/examples/c23/protected_service
+/examples/cpp23/protected_service
 /bindings/mojo/live
 /bindings/r/src/*.o
 /bindings/r/src/*.so

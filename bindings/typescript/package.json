@@ -1,0 +1,32 @@
+{
+  "name": "oxi-auth-verify",
+  "version": "0.4.0",
+  "license": "Apache-2.0",
+  "description": "Checks access tokens (Ed25519, ML-DSA-44, ML-DSA-65) in Bun and Node without runtime dependencies",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "bun": ">=1.5",
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json",
+    "check": "tsc && biome ci . && oxlint --deny-warnings src tests",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "24.19.5",
+    "oxlint": "1.99.0",
+    "typescript": "7.1.2"
+  }
+}

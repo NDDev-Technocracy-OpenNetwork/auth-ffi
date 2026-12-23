@@ -1,9 +1,9 @@
-# Requires GNU make. A relative NDDEV_AUTH_PREFIX is resolved against this directory.
+# Requires GNU make. A relative OXI_AUTH_VERIFY_PREFIX is resolved against this directory.
 # The rpath has to be absolute: R loads the installed package from another directory.
-NDDEV_AUTH_PREFIX ?= ../../../dist
-NDDEV_AUTH_DIR := $(shell cd "$(NDDEV_AUTH_PREFIX)" 2>/dev/null && test -f include/nddev_auth.h && pwd)
-ifeq ($(NDDEV_AUTH_DIR),)
-  $(error NDDEV_AUTH_PREFIX '$(NDDEV_AUTH_PREFIX)' has no include/nddev_auth.h; set it to the absolute path of the staged dist directory)
+OXI_AUTH_VERIFY_PREFIX ?= $(if $(NDDEV_AUTH_PREFIX),$(NDDEV_AUTH_PREFIX),../../../dist)
+OXI_AUTH_DIR := $(shell cd "$(OXI_AUTH_VERIFY_PREFIX)" 2>/dev/null && test -f include/oxi_auth_verify.h && pwd)
+ifeq ($(OXI_AUTH_DIR),)
+  $(error OXI_AUTH_VERIFY_PREFIX '$(OXI_AUTH_VERIFY_PREFIX)' has no include/oxi_auth_verify.h; set it to the absolute path of the staged dist directory)
 endif
-PKG_CPPFLAGS = -I"$(NDDEV_AUTH_DIR)/include"
-PKG_LIBS = -L"$(NDDEV_AUTH_DIR)/lib" -lnddev_auth_verify -Wl,-rpath,"$(NDDEV_AUTH_DIR)/lib"
+PKG_CPPFLAGS = -I"$(OXI_AUTH_DIR)/include"
+PKG_LIBS = -L"$(OXI_AUTH_DIR)/lib" -loxi_auth_verify -Wl,-rpath,"$(OXI_AUTH_DIR)/lib"

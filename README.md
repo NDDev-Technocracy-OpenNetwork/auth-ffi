@@ -1,30 +1,63 @@
-# auth-ffi
+Part of the **oxi** open-source family ([oxi-auth](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth) and [oxi-auth-verify](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify)).
 
-Checks access tokens and says **who** is calling: which person or service, in which organization and at which place. For **Rust**, **C23**, **C++23**, **R**, **Mojo** and **Dart**.
+# oxi-auth-verify
 
-It does not say what the caller may do, and it cannot know that a token was revoked. Roles, permissions and revocation stay in your application.
+[![CI](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/actions/workflows/ci.yaml/badge.svg)](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/actions/workflows/ci.yaml)
+[![Release](https://img.shields.io/github/v/release/NDDev-Technocracy-OpenNetwork/oxi-auth-verify)](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-- Coming from 0.2 or 0.1? See [`CHANGELOG.md`](CHANGELOG.md).
-- The token format is an open contract: [`docs/access-token.md`](docs/access-token.md). You can write a verifier from it in any language.
-- [`vectors/`](vectors/README.md) has test tokens with the expected answers. Every binding here passes all of them.
-- Tokens are signed with Ed25519 or ML-DSA-44 / ML-DSA-65 (RFC 9964) and checked with AWS-LC. Keys are downloaded over TLS 1.3 only with rustls and AWS-LC (`X25519MLKEM768`). There is no OpenSSL.
+Access-token verifier for nine languages — **Rust**, **C23**, **C++23**, **Go**, **Python**, **TypeScript**, **Dart**, **R**, and **Mojo** — implementing [Access Token Contract v3](docs/access-token.md). Checks an access token locally and says **who** is calling: which person or service, in which organization, and at which place.
+
+It does not say what the caller may do, and it cannot know that a token was revoked seconds ago. Roles, permissions, and live revocation stay in your application.
+
+- Migrating from `auth-ffi` 0.3.0 or earlier? See [`CHANGELOG.md`](CHANGELOG.md).
+- The token format and JWKS rules are an open contract: [`docs/access-token.md`](docs/access-token.md).
+- Shared cross-language test vectors live in [`vectors/`](vectors/README.md). Every implementation here passes the full suite and produces identical answers and refusal reasons.
+- Tokens are signed with **Ed25519** (`EdDSA` / `Ed25519`) or post-quantum **ML-DSA-44 / ML-DSA-65** (RFC 9964 / FIPS 204), carry optional DPoP confirmation (`cnf.jkt`, RFC 9449), and download public keys over **TLS 1.3 only** with hybrid post-quantum key exchange (`X25519MLKEM768`). Native binaries use rustls + AWS-LC with zero OpenSSL.
 
 ## Languages
 
-| Language | Where | Tested in CI on |
-| --- | --- | --- |
-| Rust | [`crates/auth-verifier-core/`](crates/auth-verifier-core) | Linux x86_64 and ARM, macOS, Windows |
-| C23, C++23 | [`include/`](include), [`bindings/cpp23/`](bindings/cpp23) | Linux x86_64 and ARM, macOS, Windows |
-| Dart 3.14.5 | [`bindings/dart/`](bindings/dart) | Linux x86_64 and ARM, macOS, Windows |
-| R 4.6.2 | [`bindings/r/`](bindings/r) | Linux x86_64 |
-| Mojo 1.3.0 | [`bindings/mojo/`](bindings/mojo) | Linux x86_64 |
+| Language | Package / Entry Point | Implementation | Integration Guide | Example | Tested in CI on |
+| --- | --- | --- | --- | --- | --- |
+| **Rust** | `oxi-auth-verify`, `oxi-auth-verify-core` | Pure Rust + AWS-LC (`#![forbid(unsafe_code)]`) | [`docs/connect-rust.md`](docs/connect-rust.md) | [`examples/rust/`](examples/rust) | Linux x86_64 & ARM64, macOS, Windows |
+| **C23** | `include/oxi_auth_verify.h`, `liboxi_auth_verify` | Native C ABI (`cdylib`) | [`docs/connect-c23.md`](docs/connect-c23.md) | [`examples/c23/`](examples/c23) | Linux x86_64 & ARM64, macOS, Windows |
+| **C++23** | `bindings/cpp23/include/oxi_auth_verify.hpp` | Header-only RAII over C ABI | [`docs/connect-cpp23.md`](docs/connect-cpp23.md) | [`examples/cpp23/`](examples/cpp23) | Linux x86_64 & ARM64, macOS, Windows |
+| **Go** | `github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/bindings/go` | Pure Go 1.27+ stdlib (zero deps) | [`docs/connect-go.md`](docs/connect-go.md) | [`examples/go/`](examples/go) | Linux x86_64 |
+| **Python** | `oxi-auth-verify` (`oxi_auth_verify`) | Pure Python 3.13+ ML-DSA + PyNaCl Ed25519 | [`docs/connect-python.md`](docs/connect-python.md) | [`examples/python/`](examples/python) | Linux x86_64 |
+| **TypeScript** | `oxi-auth-verify` (Bun 1.5+ / Node 24+) | Pure TypeScript (zero runtime deps) | [`docs/connect-typescript.md`](docs/connect-typescript.md) | [`examples/typescript/`](examples/typescript) | Linux x86_64 |
+| **Dart** | `oxi_auth_verify` (`bindings/dart`) | `package:ffi` + `NativeFinalizer` over C ABI | [`docs/connect-dart.md`](docs/connect-dart.md) | [`examples/dart/`](examples/dart) | Linux x86_64 & ARM64, macOS, Windows |
+| **R** | `oxiauthverify` (`bindings/r`) | Registered `.Call` C shim over C ABI | [`docs/connect-r.md`](docs/connect-r.md) | [`examples/r/`](examples/r) | Linux x86_64 (R 4.6.2) |
+| **Mojo** | `oxi_auth_verify.mojo` (`bindings/mojo`) | `OwnedDLHandle` / `external_call` over C ABI | [`docs/connect-mojo.md`](docs/connect-mojo.md) | [`examples/mojo/`](examples/mojo) | Linux x86_64 (Mojo 1.3.0) |
 
-Every one of them is tested with the whole set of tokens and gives the same answers and reasons.
+## One-Command Installation
 
-## Quick start in C
+```sh
+# Rust (add to Cargo.toml)
+cargo add oxi-auth-verify --git https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify --tag v0.4.0 --features axum
+
+# C23 / C++23 / Mojo (prebuilt release archive for Linux x86_64; see Releases for ARM64/macOS/Windows)
+curl -fsSL https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v0.4.0/oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz
+
+# Go (1.27+)
+go get github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/bindings/go@v0.4.0
+
+# Python (3.13+, wheel from Releases)
+uv pip install https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v0.4.0/oxi_auth_verify-0.4.0-py3-none-any.whl
+
+# TypeScript (Bun 1.5+ / Node 24+, .tgz from Releases)
+bun add https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v0.4.0/oxi-auth-verify-0.4.0.tgz
+
+# Dart (3.11+ servers & CLI tools; pair with liboxi_auth_verify from Releases)
+dart pub add 'oxi_auth_verify@{git:{url: https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify, ref: v0.4.0, path: bindings/dart}}'
+
+# R (4.x; point OXI_AUTH_VERIFY_PREFIX at the unpacked release archive)
+OXI_AUTH_VERIFY_PREFIX=/opt/oxi-auth-verify R CMD INSTALL oxiauthverify_0.4.0.tar.gz
+```
+
+## Quick Start in C23
 
 ```c
-#include "nddev_auth.h"
+#include "oxi_auth_verify.h"
 
 const char *policy =
     "{\"issuer\":\"https://issuer.example\","
@@ -33,20 +66,20 @@ const char *policy =
     "\"jwks_uri\":\"https://issuer.example/access-keys.json\"}";
 
 uint64_t verifier = 0;
-if (nddev_auth_v1_open((const uint8_t *)policy, strlen(policy), &verifier) != NDDEV_AUTH_STATUS_OK) {
+if (oxi_auth_verify_v1_open((const uint8_t *)policy, strlen(policy), &verifier) != OXI_AUTH_VERIFY_STATUS_OK) {
     /* The policy is wrong. */
 }
 
-uint8_t answer[NDDEV_AUTH_V1_MAX_OUTPUT_BYTES];
+uint8_t answer[OXI_AUTH_VERIFY_V1_MAX_OUTPUT_BYTES];
 size_t length = 0;
 int32_t reason = 0;
-int32_t status = nddev_auth_v1_verify_with_reason(
+int32_t status = oxi_auth_verify_v1_verify_with_reason(
     verifier, token, token_length, answer, sizeof(answer), &length, &reason);
-if (status == NDDEV_AUTH_STATUS_OK) {
+if (status == OXI_AUTH_VERIFY_STATUS_OK) {
     /* answer[0..length] is JSON, see below. */
-} else if (status == NDDEV_AUTH_STATUS_INVALID_TOKEN) {
+} else if (status == OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN) {
     /* Tell the sender only that the token is not valid. */
-    log_line("token refused: %s", nddev_auth_v1_reason_name(reason));
+    log_line("token refused: %s", oxi_auth_verify_v1_reason_name(reason));
 }
 ```
 
@@ -77,7 +110,7 @@ if (status == NDDEV_AUTH_STATUS_OK) {
 | `jwks_refresh_interval_secs`, `jwks_hard_ttl_secs` | How often keys are refreshed (300), and how long they may be used if that fails (3600). |
 | `http_connect_timeout_ms`, `http_read_timeout_ms`, `unknown_kid_refresh_cooldown_secs` | 3000, 5000 and 30. The last one is how often a token with an unknown key id may start a download, at least 30. |
 
-A policy with an unknown, repeated or `null` setting is refused. A typing error or an empty variable cannot switch a check off.
+A policy with an unknown, repeated, or `null` setting is refused. A typo or empty variable cannot silently switch a check off.
 
 ## Answer
 
@@ -106,21 +139,23 @@ A policy with an unknown, repeated or `null` setting is refused. A typing error 
 }
 ```
 
-`place_id`, `sid`, `membership_ver`, `auth_time` and `cnf_jkt` are left out if the token does not have them. The [contract](docs/access-token.md#fields) explains every field.
+`place_id`, `sid`, `membership_ver`, `auth_time`, and `cnf_jkt` are omitted if the token does not have them. The [contract](docs/access-token.md#fields) explains every field.
 
-## C functions
+## C ABI Functions & 0.3.0 Compatibility
 
-The header is [`include/nddev_auth.h`](include/nddev_auth.h).
+The primary header is [`include/oxi_auth_verify.h`](include/oxi_auth_verify.h).
 
 | Function | What it does |
 | --- | --- |
-| `nddev_auth_v1_abi_version` | Version of the library: major in the upper 16 bits, minor in the lower. Now 1.2. |
-| `nddev_auth_v1_open` | Makes a verifier from a policy. |
-| `nddev_auth_v1_verify` | Checks a token. Never uses the network. |
-| `nddev_auth_v1_verify_with_reason` | The same, and also gives the reason for a refusal. |
-| `nddev_auth_v1_reason_name` | Name of a reason, such as `expired`. |
-| `nddev_auth_v1_refresh` | Asks for new keys in the background. |
-| `nddev_auth_v1_close` | Closes the verifier. Other threads may still be using it: they get `INVALID_HANDLE`. |
+| `oxi_auth_verify_v1_abi_version` | Version of the library: major in the upper 16 bits, minor in the lower. Now 1.2 (`0x00010002`). |
+| `oxi_auth_verify_v1_open` | Makes a verifier from a policy. |
+| `oxi_auth_verify_v1_verify` | Checks a token. Never uses the network. |
+| `oxi_auth_verify_v1_verify_with_reason` | The same, and also gives the reason for a refusal. |
+| `oxi_auth_verify_v1_reason_name` | Name of a reason, such as `expired`. |
+| `oxi_auth_verify_v1_refresh` | Asks for new keys in the background. |
+| `oxi_auth_verify_v1_close` | Closes the verifier. Other threads may still be using it: they get `INVALID_HANDLE`. |
+
+For smooth migration from 0.3.0, `liboxi_auth_verify` also exports the seven deprecated `nddev_auth_v1_*` compatibility symbols delegating to `oxi_auth_verify_v1_*`, alongside [`include/nddev_auth.h`](include/nddev_auth.h) and [`bindings/cpp23/include/nddev_auth.hpp`](bindings/cpp23/include/nddev_auth.hpp). All deprecated `nddev_auth*` names and `NDDEV_AUTH_VERIFY_LIB` fallbacks are planned for removal in **1.0.0**.
 
 **A reason is for your log. Never show it to the sender of the token.**
 
@@ -139,90 +174,69 @@ A verifier with only `static_jwks` starts no threads. With `jwks_uri`, all verif
 
 ## Rust
 
-`nddev-auth-verifier-core` is not on crates.io. Take the `.crate` file from a [release](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases), or use the tag:
+See [`docs/connect-rust.md`](docs/connect-rust.md) for the full integration guide and [`examples/rust/`](examples/rust) for a runnable Axum service.
 
 ```toml
-nddev-auth-verifier-core = { git = "https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi", tag = "v0.3.0" }
-```
+# High-level async verifier: strict TLS 1.3 + X25519MLKEM768 JWKS refresh, DPoP Bearer protection, optional Axum extractor
+oxi-auth-verify = { git = "https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify", tag = "v0.4.0", features = ["axum"] }
 
-It has no network and no unsafe code. Keys come from a function, so they can live anywhere:
+# Or the zero-network pure-Rust core directly
+oxi-auth-verify-core = { git = "https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify", tag = "v0.4.0" }
+```
 
 ```rust
-let keys = KeySet::from_json(jwks)?;
-let policy = AccessPolicy::new(issuer, audience, &[PrincipalKind::Interactive])?;
-let caller = verify_access_token(token, &policy, |kid| keys.get(kid), now)?;
-```
+use oxi_auth_verify::{AccessPolicy, PrincipalKind, TokenVerifier};
 
-`verify_signed` is the lower layer. It checks only the form and the signature of a token of any `typ`.
+let policy = AccessPolicy::new(issuer, audience, &[PrincipalKind::Interactive])?;
+let verifier = TokenVerifier::new("https://issuer.example/.well-known/jwks.json", policy)?;
+let caller = verifier.verify_bearer(token).await?;
+```
 
 ## Repository Layout
 
-- `crates/auth-verifier-core/` — `#![forbid(unsafe_code)]` pure-Rust verifier core
-- `crates/auth-ffi/` — Thin C-ABI `cdylib` + `rlib`, handle registry, lock-free snapshot reader, lazy AWS-LC HTTPS refresher
-- `docs/access-token.md` — The access token contract
-- `vectors/` — Test tokens for that contract, for verifiers in any language
-- `crates/auth-vectors/` — The program that writes the test tokens
-- `crates/auth-rule-switch/` — Test only: removes every rule of the verifier once and checks that the test tokens notice
-- `include/nddev_auth.h` — Generated C23/C++23 public header
-- `bindings/c23/` — Strict C23 direct-link & `dlopen` test suite
-- `bindings/cpp23/` — Header-only C++23 move-only RAII wrapper (`std::span`, `std::expected`) & test suite
-- `bindings/r/` — R package with registered `.Call` C shim (`EXTPTRSXP` wrapping `uint64_t`) & test suite
-- `bindings/dart/` — Dart package for servers and tools (`package:ffi`, `NativeFinalizer`) & test suite
-- `bindings/mojo/` — Mojo 1.3 CPU host binding (`std.ffi.external_call`, `OwnedDLHandle`, contiguous `UInt8` buffers) & test suite. `AuthVerifier` methods are declared `raises`: they raise if a library symbol cannot be resolved, while verification failures are still returned as status codes.
+- `crates/auth-verifier-core/` — `#![forbid(unsafe_code)]` pure-Rust verifier core (`oxi-auth-verify-core`)
+- `crates/auth-verifier/` — `#![forbid(unsafe_code)]` async Rust verifier (`oxi-auth-verify`) with strict TLS 1.3 + `X25519MLKEM768`, DPoP Bearer rejection, and optional Axum `LocalJwksPrincipal`
+- `crates/auth-ffi/` — Thin C-ABI `cdylib` (`oxi-auth-ffi` -> `liboxi_auth_verify`), handle registry, lock-free snapshot reader, lazy AWS-LC HTTPS refresher
+- `include/oxi_auth_verify.h` — Generated primary C23/C++23 header (`include/nddev_auth.h` kept for 0.3.0 compatibility until 1.0.0)
+- `bindings/{c23,cpp23,go,python,typescript,dart,r,mojo}/` — Language packages and full vector conformance test suites
+- `examples/{rust,c23,cpp23,go,python,typescript,dart,r,mojo}/` — Minimal protected HTTP services implementing the 6-env contract (`PORT`, `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_JWKS_URL`, `AUTH_CA_CERT`, `AUTH_ME_URL`)
+- `docs/access-token.md` — The open access-token contract (version 3)
+- `docs/connect-<lang>.md` — Step-by-step integration guides for all 9 languages
+- `vectors/` — Official cross-language test vectors
+- `crates/auth-vectors/` — Generator for `vectors/` and live test fixtures
+- `crates/auth-rule-switch/` — Test-only mutation check proving that every removed rule is caught by `vectors/`
 
 ## Building & Testing Locally
 
 ```sh
-# Rust unit, conformance, header-sync, FFI contract, and real local TLS 1.3 HTTPS tests
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+# Rust workspace, clippy, and Rust Axum example
+cargo test --workspace --all-features --locked
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
 # Build cdylib and stage SONAME/versioned layout
-cargo build --release -p nddev-auth-ffi
+cargo build --release -p oxi-auth-ffi --locked
 ./scripts/stage-artifacts.sh release dist
+./scripts/check-no-rule-switch.sh dist/lib/liboxi_auth_verify.so.1
 
-# Compile & run real C23 and C++23 binding tests
+# C23 and C++23 bindings and examples
 make -C bindings/c23 test
 make -C bindings/cpp23 test
+make -C examples/c23 test
+make -C examples/cpp23 test
 
-# Run the Dart binding tests (need `dart` on PATH)
-make -C bindings/dart lint test
+# Go, Python, and TypeScript (pure native verifiers)
+(cd bindings/go && go vet ./... && go test -race ./...)
+(cd examples/go && go vet ./... && go test -race ./...)
+(cd bindings/python && uv run ruff check . && uv run ty check && uv run pytest)
+uv run --project bindings/python pytest examples/python/test_protected_service.py
+(cd bindings/typescript && bun install --frozen-lockfile && bun run check && bun test && bun run build)
+bun test examples/typescript/service.test.ts
 
-# Run the R and Mojo binding tests (need `R` and `mojo` on PATH)
-make -C bindings/r test
-make -C bindings/mojo test
-```
-
-### Dart
-
-For servers and tools. An application on a phone or in a browser does not check tokens, its server does.
-
-```yaml
-dependencies:
-  nddev_auth:
-    git:
-      url: https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi
-      path: bindings/dart
-      ref: main
-```
-
-The package does not contain the C library. Take it from a [release](https://github.com/NDDev-Technocracy-OpenNetwork/auth-ffi/releases), version 0.3.0 or later, and pass its path. See [`bindings/dart/README.md`](bindings/dart/README.md).
-
-### R and Mojo
-
-CI tests these bindings on Linux x86_64 (`ubuntu-24.04`) only, with **R 4.6.2** and **Mojo 1.3.0**. Other versions and platforms, including the Windows build of the R package, are untested.
-
-To install the R package, point `NDDEV_AUTH_PREFIX` at the absolute path of the staged `dist` directory. The library is loaded from that path at run time, so keep it in place. The variable may be omitted only when installing from `bindings/r` inside this repository.
-
-```sh
-NDDEV_AUTH_PREFIX="$PWD/dist" R CMD INSTALL --preclean bindings/r
-```
-
-Mojo is available from PyPI:
-
-```sh
-python3 -m venv .venv && . .venv/bin/activate
-pip install mojo-compiler==1.3.0
+# Dart, R, and Mojo bindings and examples
+make -C bindings/dart lint && make -C bindings/dart test && make -C bindings/dart damaged && make -C bindings/dart benchmark
+make -C examples/dart lint test
+make -C bindings/r test && make -C examples/r test
+make -C bindings/mojo test && make -C examples/mojo test
 ```
 
 ## Supported Release Targets
@@ -232,6 +246,8 @@ pip install mojo-compiler==1.3.0
 - `aarch64-apple-darwin` (`macos-15`)
 - `x86_64-pc-windows-msvc` (`windows-2025`)
 
-## License
+## Security & Contributing
 
-Licensed under the Apache License, Version 2.0 ([Apache-2.0](LICENSE)).
+- Security policy and vulnerability reporting: [`SECURITY.md`](SECURITY.md)
+- Contributing guidelines: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- License: Apache License, Version 2.0 ([`LICENSE`](LICENSE), [`NOTICE`](NOTICE))

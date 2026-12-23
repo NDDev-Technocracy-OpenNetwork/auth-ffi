@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import 'package:nddev_auth/nddev_auth.dart';
+import 'package:oxi_auth_verify/oxi_auth_verify.dart';
 import 'package:test/test.dart';
 
 import 'live.dart';

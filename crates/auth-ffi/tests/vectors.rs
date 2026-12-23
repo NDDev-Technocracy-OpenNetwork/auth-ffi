@@ -8,7 +8,7 @@ use std::process::Command;
 use std::ptr;
 use std::sync::OnceLock;
 
-use nddev_auth_verify::*;
+use oxi_auth_verify::*;
 
 /// Files written by `auth-vectors --live`.
 fn live() -> &'static (String, String) {
@@ -36,16 +36,16 @@ fn live() -> &'static (String, String) {
 
 fn open(policy: &[u8]) -> (i32, u64) {
     let mut handle = 99;
-    let status = unsafe { nddev_auth_v1_open(policy.as_ptr(), policy.len(), &raw mut handle) };
+    let status = unsafe { oxi_auth_verify_v1_open(policy.as_ptr(), policy.len(), &raw mut handle) };
     (status, handle)
 }
 
 /// Status, reason and answer. Checks the promises about `written` and the buffer on the way.
 fn verify(handle: u64, token: &[u8]) -> (i32, i32, Vec<u8>) {
-    let mut out = vec![0xaa; NDDEV_AUTH_V1_MAX_OUTPUT_BYTES];
+    let mut out = vec![0xaa; OXI_AUTH_VERIFY_V1_MAX_OUTPUT_BYTES];
     let (mut written, mut reason) = (77, 77);
     let status = unsafe {
-        nddev_auth_v1_verify_with_reason(
+        oxi_auth_verify_v1_verify_with_reason(
             handle,
             token.as_ptr(),
             token.len(),
@@ -56,14 +56,14 @@ fn verify(handle: u64, token: &[u8]) -> (i32, i32, Vec<u8>) {
         )
     };
     assert!(out[written..].iter().all(|byte| *byte == 0xaa));
-    assert_eq!(status == NDDEV_AUTH_STATUS_OK, written > 0);
-    assert_eq!(status == NDDEV_AUTH_STATUS_INVALID_TOKEN, reason != 0);
+    assert_eq!(status == OXI_AUTH_VERIFY_STATUS_OK, written > 0);
+    assert_eq!(status == OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN, reason != 0);
     out.truncate(written);
     (status, reason, out)
 }
 
 fn name(reason: i32) -> &'static str {
-    unsafe { CStr::from_ptr(nddev_auth_v1_reason_name(reason)) }
+    unsafe { CStr::from_ptr(oxi_auth_verify_v1_reason_name(reason)) }
         .to_str()
         .expect("ASCII")
 }
@@ -89,12 +89,12 @@ fn every_policy_and_token_gives_the_expected_answer() {
         };
         let (status, handle) = open(policy.as_bytes());
         if expected == "opens" {
-            assert_eq!(status, NDDEV_AUTH_STATUS_OK, "{name}");
+            assert_eq!(status, OXI_AUTH_VERIFY_STATUS_OK, "{name}");
             handles.insert(name, handle);
         } else {
             assert_eq!(
                 (status, handle),
-                (NDDEV_AUTH_STATUS_INVALID_ARGUMENT, 0),
+                (OXI_AUTH_VERIFY_STATUS_INVALID_ARGUMENT, 0),
                 "{name}"
             );
         }
@@ -107,11 +107,11 @@ fn every_policy_and_token_gives_the_expected_answer() {
         let (handle, token) = (handles[policy], unhex(token));
         let (status, reason, answer) = verify(handle, &token);
         if outcome == "accepted" {
-            assert_eq!(status, NDDEV_AUTH_STATUS_OK, "{case}: {}", name(reason));
+            assert_eq!(status, OXI_AUTH_VERIFY_STATUS_OK, "{case}: {}", name(reason));
         } else {
             assert_eq!(
                 (status, name(reason)),
-                (NDDEV_AUTH_STATUS_INVALID_TOKEN, outcome),
+                (OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN, outcome),
                 "{case}"
             );
         }
@@ -124,7 +124,7 @@ fn every_policy_and_token_gives_the_expected_answer() {
         // The older function gives the same status.
         let mut written = 0;
         let plain = unsafe {
-            nddev_auth_v1_verify(
+            oxi_auth_verify_v1_verify(
                 handle,
                 token.as_ptr(),
                 token.len(),
@@ -134,7 +134,7 @@ fn every_policy_and_token_gives_the_expected_answer() {
             )
         };
         let size_only = if outcome == "accepted" {
-            NDDEV_AUTH_STATUS_BUFFER_TOO_SMALL
+            OXI_AUTH_VERIFY_STATUS_BUFFER_TOO_SMALL
         } else {
             status
         };
@@ -143,7 +143,7 @@ fn every_policy_and_token_gives_the_expected_answer() {
     }
     assert!(count > 300);
     for handle in handles.into_values() {
-        assert_eq!(nddev_auth_v1_close(handle), NDDEV_AUTH_STATUS_OK);
+        assert_eq!(oxi_auth_verify_v1_close(handle), OXI_AUTH_VERIFY_STATUS_OK);
     }
 }
 
@@ -156,7 +156,7 @@ fn garbage_does_not_crash() {
         .and_then(|line| line.rsplit('\t').next())
         .expect("a policy");
     let (status, handle) = open(policy.as_bytes());
-    assert_eq!(status, NDDEV_AUTH_STATUS_OK);
+    assert_eq!(status, OXI_AUTH_VERIFY_STATUS_OK);
     let tokens: Vec<Vec<u8>> = lines(tokens).map(|line| unhex(line[3])).collect();
 
     let mut state = 20_261_222u64;
@@ -183,20 +183,20 @@ fn garbage_does_not_crash() {
         let mut token = tokens[next].clone();
         next = damage(&mut token);
         let (status, ..) = verify(handle, &token);
-        let known = status == NDDEV_AUTH_STATUS_OK && tokens.contains(&token);
-        assert!(known || status == NDDEV_AUTH_STATUS_INVALID_TOKEN);
+        let known = status == OXI_AUTH_VERIFY_STATUS_OK && tokens.contains(&token);
+        assert!(known || status == OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN);
     }
     for _ in 0..5_000 {
         let mut policy = policy.as_bytes().to_vec();
         damage(&mut policy);
         let (status, handle) = open(&policy);
-        if status == NDDEV_AUTH_STATUS_OK {
-            assert_eq!(nddev_auth_v1_close(handle), NDDEV_AUTH_STATUS_OK);
+        if status == OXI_AUTH_VERIFY_STATUS_OK {
+            assert_eq!(oxi_auth_verify_v1_close(handle), OXI_AUTH_VERIFY_STATUS_OK);
         } else {
-            assert_eq!((status, handle), (NDDEV_AUTH_STATUS_INVALID_ARGUMENT, 0));
+            assert_eq!((status, handle), (OXI_AUTH_VERIFY_STATUS_INVALID_ARGUMENT, 0));
         }
     }
-    assert_eq!(nddev_auth_v1_close(handle), NDDEV_AUTH_STATUS_OK);
+    assert_eq!(oxi_auth_verify_v1_close(handle), OXI_AUTH_VERIFY_STATUS_OK);
 }
 
 #[test]
@@ -213,15 +213,15 @@ fn an_empty_or_very_long_token_is_the_fault_of_its_sender() {
         assert_eq!(
             (status, reason),
             (
-                NDDEV_AUTH_STATUS_INVALID_TOKEN,
-                NDDEV_AUTH_REASON_TOKEN_SIZE
+                OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN,
+                OXI_AUTH_VERIFY_REASON_TOKEN_SIZE
             )
         );
     }
     let (mut written, mut reason) = (77, 77);
     let (null, none) = (ptr::null(), ptr::null_mut());
     unsafe {
-        let status = nddev_auth_v1_verify_with_reason(
+        let status = oxi_auth_verify_v1_verify_with_reason(
             handle,
             null,
             0,
@@ -233,11 +233,11 @@ fn an_empty_or_very_long_token_is_the_fault_of_its_sender() {
         assert_eq!(
             (status, reason),
             (
-                NDDEV_AUTH_STATUS_INVALID_TOKEN,
-                NDDEV_AUTH_REASON_TOKEN_SIZE
+                OXI_AUTH_VERIFY_STATUS_INVALID_TOKEN,
+                OXI_AUTH_VERIFY_REASON_TOKEN_SIZE
             )
         );
-        let status = nddev_auth_v1_verify_with_reason(
+        let status = oxi_auth_verify_v1_verify_with_reason(
             handle,
             null,
             5,
@@ -248,10 +248,10 @@ fn an_empty_or_very_long_token_is_the_fault_of_its_sender() {
         );
         assert_eq!(
             (status, written, reason),
-            (NDDEV_AUTH_STATUS_INVALID_ARGUMENT, 0, 0)
+            (OXI_AUTH_VERIFY_STATUS_INVALID_ARGUMENT, 0, 0)
         );
         written = 77;
-        let status = nddev_auth_v1_verify_with_reason(
+        let status = oxi_auth_verify_v1_verify_with_reason(
             handle,
             null,
             0,
@@ -260,11 +260,11 @@ fn an_empty_or_very_long_token_is_the_fault_of_its_sender() {
             &raw mut written,
             ptr::null_mut(),
         );
-        assert_eq!((status, written), (NDDEV_AUTH_STATUS_INVALID_ARGUMENT, 0));
+        assert_eq!((status, written), (OXI_AUTH_VERIFY_STATUS_INVALID_ARGUMENT, 0));
     }
-    assert_eq!(nddev_auth_v1_close(handle), NDDEV_AUTH_STATUS_OK);
+    assert_eq!(oxi_auth_verify_v1_close(handle), OXI_AUTH_VERIFY_STATUS_OK);
     let (status, reason, _) = verify(handle, b"a.b.c");
-    assert_eq!((status, reason), (NDDEV_AUTH_STATUS_INVALID_HANDLE, 0));
+    assert_eq!((status, reason), (OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE, 0));
     assert_eq!(
         (name(0), name(-1), name(573)),
         ("none", "unknown", "expired")

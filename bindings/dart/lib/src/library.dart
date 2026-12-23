@@ -7,7 +7,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
-/// Status codes of `nddev_auth.h`.
+/// Status codes of `oxi_auth_verify.h`.
 abstract final class Status {
   /// Done.
   static const ok = 0;
@@ -30,27 +30,31 @@ typedef RawResult = ({int status, String? reason, Uint8List answer});
 
 /// The functions of the C library that this package needs.
 final class AuthLibrary {
-  AuthLibrary._(DynamicLibrary library)
-    : _abiVersion = library.lookupFunction<Uint32 Function(), int Function()>(
-        'nddev_auth_v1_abi_version',
+  AuthLibrary._(DynamicLibrary library, String prefix)
+    : _prefix = prefix,
+      _abiVersion = library.lookupFunction<Uint32 Function(), int Function()>(
+        '${prefix}_abi_version',
       ),
       _open = library
           .lookupFunction<
             Int32 Function(Pointer<Uint8>, Size, Pointer<Uint64>),
             int Function(Pointer<Uint8>, int, Pointer<Uint64>)
-          >('nddev_auth_v1_open'),
+          >('${prefix}_open'),
       _refresh = library
           .lookupFunction<Int32 Function(Uint64), int Function(int)>(
-            'nddev_auth_v1_refresh',
+            '${prefix}_refresh',
           ),
       _close = library.lookup<NativeFunction<Int32 Function(Uint64)>>(
-        'nddev_auth_v1_close',
+        '${prefix}_close',
       );
 
   /// Loads the library once per isolate and path.
   factory AuthLibrary.load(String path) => _loaded.putIfAbsent(path, () {
-    final library = DynamicLibrary.open(path);
-    final loaded = AuthLibrary._(library);
+    final library = _openDynamicLibrary(path);
+    final prefix = library.providesSymbol('oxi_auth_verify_v1_abi_version')
+        ? 'oxi_auth_verify_v1'
+        : 'nddev_auth_v1';
+    final loaded = AuthLibrary._(library, prefix);
     final version = loaded._abiVersion();
     // Schema version 3 and cnf_invalid came with 1.2. A newer minor version only adds functions.
     if (version >> 16 != 1 || version & 0xffff < 2) {
@@ -62,21 +66,120 @@ final class AuthLibrary {
     return loaded.._lookUpReasons(library);
   });
 
+  static DynamicLibrary _openDynamicLibrary(String path) {
+    try {
+      return DynamicLibrary.open(path);
+    } on ArgumentError {
+      if (path != defaultPath) rethrow;
+      return DynamicLibrary.open(legacyDefaultPath);
+    }
+  }
+
   static final _loaded = <String, AuthLibrary>{};
+
+  /// Environment variable naming the path to the native library file.
+  static const libraryEnvVar = 'OXI_AUTH_VERIFY_LIB';
+
+  /// Deprecated 0.3.0 fallback environment variable (planned removal in 1.0.0).
+  static const legacyLibraryEnvVar = 'NDDEV_AUTH_VERIFY_LIB';
 
   /// File name of the library on this platform.
   static String get defaultPath => switch (Platform.operatingSystem) {
+    'linux' => 'liboxi_auth_verify.so.1',
+    'macos' => 'liboxi_auth_verify.1.dylib',
+    'windows' => 'oxi_auth_verify.dll',
+    final other => throw UnsupportedError('There is no library for $other'),
+  };
+
+  /// Deprecated 0.3.0 fallback library file name on this platform.
+  static String get legacyDefaultPath => switch (Platform.operatingSystem) {
     'linux' => 'libnddev_auth_verify.so.1',
     'macos' => 'libnddev_auth_verify.1.dylib',
     'windows' => 'nddev_auth_verify.dll',
     final other => throw UnsupportedError('There is no library for $other'),
   };
 
+  /// Resolves the native library path in lookup order:
+  ///
+  /// 1. Explicit [libraryPath] argument.
+  /// 2. [libraryEnvVar] (`OXI_AUTH_VERIFY_LIB`) when set and non-empty.
+  /// 3. [legacyLibraryEnvVar] (`NDDEV_AUTH_VERIFY_LIB`) fallback when set and non-empty.
+  /// 4. Next to the running executable or script (`<dir>/<name>`,
+  ///    `<dir>/lib/<name>`, `<dir>/../lib/<name>`), checking [defaultPath]
+  ///    before [legacyDefaultPath].
+  /// 5. [defaultPath] so the operating system dynamic loader resolves it.
+  static String resolvePath({
+    String? libraryPath,
+    Map<String, String>? environment,
+    List<Directory>? searchDirectories,
+    bool Function(String path)? fileExists,
+  }) {
+    if (libraryPath != null) return libraryPath;
+
+    final env = environment ?? Platform.environment;
+    final fromEnv = env[libraryEnvVar];
+    if (fromEnv != null && fromEnv.isNotEmpty) {
+      return fromEnv;
+    }
+    final fromLegacyEnv = env[legacyLibraryEnvVar];
+    if (fromLegacyEnv != null && fromLegacyEnv.isNotEmpty) {
+      return fromLegacyEnv;
+    }
+
+    final fileName = defaultPath;
+    final legacyFileName = legacyDefaultPath;
+    final exists = fileExists ?? (String path) => File(path).existsSync();
+    final dirs = searchDirectories ?? _defaultSearchDirectories();
+    for (final name in [fileName, legacyFileName]) {
+      for (final dir in dirs) {
+        final base = dir.path;
+        final parent = dir.parent.path;
+        for (final candidate in [
+          _join(base, name),
+          _join(_join(base, 'lib'), name),
+          if (parent != base) _join(_join(parent, 'lib'), name),
+        ]) {
+          if (exists(candidate)) return candidate;
+        }
+      }
+    }
+
+    return fileName;
+  }
+
+  static List<Directory> _defaultSearchDirectories() {
+    final seen = <String>{};
+    final dirs = <Directory>[];
+    void addParentOf(String filePath) {
+      if (filePath.isEmpty) return;
+      final dir = File(filePath).parent;
+      if (seen.add(dir.path)) {
+        dirs.add(dir);
+      }
+    }
+
+    addParentOf(Platform.resolvedExecutable);
+    if (Platform.script.scheme == 'file') {
+      try {
+        addParentOf(Platform.script.toFilePath());
+      } on UnsupportedError {
+        // Ignore non-file script URIs.
+      }
+    }
+    return dirs;
+  }
+
+  static String _join(String dir, String child) {
+    final sep = Platform.pathSeparator;
+    return dir.endsWith(sep) ? '$dir$child' : '$dir$sep$child';
+  }
+
   /// A longer token is refused because of its length alone, so one byte more
   /// than the limit is all that has to be copied.
   static const _maxTokenBytes = 8192;
   static const _maxAnswerBytes = 16384;
 
+  final String _prefix;
   final int Function() _abiVersion;
   final int Function(Pointer<Uint8>, int, Pointer<Uint64>) _open;
   final int Function(int) _refresh;
@@ -122,12 +225,12 @@ final class AuthLibrary {
             Pointer<Size>,
             Pointer<Int32>,
           )
-        >('nddev_auth_v1_verify_with_reason');
+        >('${_prefix}_verify_with_reason');
     _reasonName = library
         .lookupFunction<
           Pointer<Utf8> Function(Int32),
           Pointer<Utf8> Function(int)
-        >('nddev_auth_v1_reason_name');
+        >('${_prefix}_reason_name');
   }
 
   /// Opens a verifier. The handle is 0 if that failed.

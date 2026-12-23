@@ -7,7 +7,7 @@ use std::sync::RwLock;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use nddev_auth_verifier_core::{
+use oxi_auth_verify_core::{
     AccessPolicy, Algorithm, KeySet, PrincipalKind, PublicKey, Reason, Refused,
     verify_access_token, verify_signed,
 };

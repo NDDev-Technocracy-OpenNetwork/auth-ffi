@@ -6,7 +6,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:nddev_auth/nddev_auth.dart';
+import 'package:oxi_auth_verify/oxi_auth_verify.dart';
 
 void main(List<String> arguments) {
   final [library, directory] = arguments;

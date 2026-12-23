@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::verifier::VerifierEntry;
-use crate::{NDDEV_AUTH_STATUS_BUSY, NDDEV_AUTH_STATUS_INTERNAL, NDDEV_AUTH_STATUS_INVALID_HANDLE};
+use crate::{OXI_AUTH_VERIFY_STATUS_BUSY, OXI_AUTH_VERIFY_STATUS_INTERNAL, OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE};
 
 const MAX_OPEN_HANDLES: usize = 4096;
 
@@ -30,7 +30,7 @@ impl RegistryInner {
 
     fn check_pid(&self) -> Result<(), i32> {
         if self.creator_pid != std::process::id() {
-            return Err(NDDEV_AUTH_STATUS_INTERNAL);
+            return Err(OXI_AUTH_VERIFY_STATUS_INTERNAL);
         }
         Ok(())
     }
@@ -62,7 +62,7 @@ fn decode_handle(handle: u64) -> Option<(u32, usize)> {
 pub(crate) fn insert_handle(entry: Arc<VerifierEntry>) -> Result<u64, i32> {
     let mut guard = registry()
         .lock()
-        .map_err(|_| NDDEV_AUTH_STATUS_INTERNAL)?;
+        .map_err(|_| OXI_AUTH_VERIFY_STATUS_INTERNAL)?;
     guard.check_pid()?;
 
     while let Some(slot_idx) = guard.free_slots.pop() {
@@ -76,10 +76,10 @@ pub(crate) fn insert_handle(entry: Arc<VerifierEntry>) -> Result<u64, i32> {
     }
 
     if guard.slots.len() >= MAX_OPEN_HANDLES {
-        return Err(NDDEV_AUTH_STATUS_BUSY);
+        return Err(OXI_AUTH_VERIFY_STATUS_BUSY);
     }
 
-    let slot_idx = u32::try_from(guard.slots.len()).map_err(|_| NDDEV_AUTH_STATUS_BUSY)?;
+    let slot_idx = u32::try_from(guard.slots.len()).map_err(|_| OXI_AUTH_VERIFY_STATUS_BUSY)?;
     let generation = 1u32;
     guard.slots.push(Slot {
         generation,
@@ -92,42 +92,42 @@ pub(crate) fn insert_handle(entry: Arc<VerifierEntry>) -> Result<u64, i32> {
 /// Looks up and retains an `Arc<VerifierEntry>` for an in-flight call, releasing
 /// the registry lock immediately before any verification or refresh scheduling.
 pub(crate) fn get_handle(handle: u64) -> Result<Arc<VerifierEntry>, i32> {
-    let (generation, slot_idx) = decode_handle(handle).ok_or(NDDEV_AUTH_STATUS_INVALID_HANDLE)?;
+    let (generation, slot_idx) = decode_handle(handle).ok_or(OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE)?;
     let guard = registry()
         .lock()
-        .map_err(|_| NDDEV_AUTH_STATUS_INTERNAL)?;
+        .map_err(|_| OXI_AUTH_VERIFY_STATUS_INTERNAL)?;
     guard.check_pid()?;
 
     let slot = guard
         .slots
         .get(slot_idx)
-        .ok_or(NDDEV_AUTH_STATUS_INVALID_HANDLE)?;
+        .ok_or(OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE)?;
     if slot.generation != generation {
-        return Err(NDDEV_AUTH_STATUS_INVALID_HANDLE);
+        return Err(OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE);
     }
     slot.entry
         .as_ref()
         .map(Arc::clone)
-        .ok_or(NDDEV_AUTH_STATUS_INVALID_HANDLE)
+        .ok_or(OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE)
 }
 
 /// Removes a handle once, advancing its generation so stale handles can never be reused.
 pub(crate) fn remove_handle(handle: u64) -> Result<Arc<VerifierEntry>, i32> {
-    let (generation, slot_idx) = decode_handle(handle).ok_or(NDDEV_AUTH_STATUS_INVALID_HANDLE)?;
+    let (generation, slot_idx) = decode_handle(handle).ok_or(OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE)?;
     let mut guard = registry()
         .lock()
-        .map_err(|_| NDDEV_AUTH_STATUS_INTERNAL)?;
+        .map_err(|_| OXI_AUTH_VERIFY_STATUS_INTERNAL)?;
     guard.check_pid()?;
 
     let entry = {
         let slot = guard
             .slots
             .get_mut(slot_idx)
-            .ok_or(NDDEV_AUTH_STATUS_INVALID_HANDLE)?;
+            .ok_or(OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE)?;
         if slot.generation != generation {
-            return Err(NDDEV_AUTH_STATUS_INVALID_HANDLE);
+            return Err(OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE);
         }
-        let taken = slot.entry.take().ok_or(NDDEV_AUTH_STATUS_INVALID_HANDLE)?;
+        let taken = slot.entry.take().ok_or(OXI_AUTH_VERIFY_STATUS_INVALID_HANDLE)?;
         if let Some(next_gen) = slot.generation.checked_add(1) {
             slot.generation = next_gen;
         } else {
