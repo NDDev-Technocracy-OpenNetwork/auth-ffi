@@ -38,20 +38,28 @@ jobs:
           gcc --version | head -n 1
           g++ --version | head -n 1
 
-      - name: Run Rust unit, conformance, header-sync, FFI, and HTTPS tests
-        run: cargo test --workspace --locked
+      - name: Run Rust unit, conformance, header-sync, FFI, verifier, example, and HTTPS tests
+        run: |
+          cargo test --workspace --locked
+          cargo test --workspace --all-features --locked
+          cargo test --manifest-path examples/rust/Cargo.toml --locked
 
       - name: Run Clippy with -D warnings
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-
-      - name: Verify zero OpenSSL, native-tls, and ring in runtime dependency tree
         run: |
-          tree_out="$(cargo tree -p nddev-auth-ffi -e normal --locked)"
-          echo "$tree_out"
-          if echo "$tree_out" | grep -E 'openssl-sys|native-tls|\bring\b'; then
-            echo "ERROR: Prohibited TLS dependency found in nddev-auth-ffi!" >&2
-            exit 1
-          fi
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+      - name: Verify zero OpenSSL, native-tls, and ring in runtime dependency trees
+        run: |
+          for pkg in nddev-auth-ffi nddev-auth-verifier; do
+            echo "=== ${pkg} ==="
+            tree_out="$(cargo tree -p "${pkg}" -e normal --all-features --locked)"
+            echo "${tree_out}"
+            if echo "${tree_out}" | grep -E 'openssl-sys|native-tls|\bring\b'; then
+              echo "ERROR: Prohibited TLS dependency found in ${pkg}!" >&2
+              exit 1
+            fi
+          done
 
       - name: Build release cdylib and stage SONAME artifacts
         run: |
@@ -103,7 +111,9 @@ jobs:
           persist-credentials: false
 
       - name: Run Rust test suite
-        run: cargo test --workspace --locked
+        run: |
+          cargo test --workspace --all-features --locked
+          cargo test --manifest-path examples/rust/Cargo.toml --locked
 
       - name: Build release cdylib
         run: cargo build --release -p nddev-auth-ffi --locked
