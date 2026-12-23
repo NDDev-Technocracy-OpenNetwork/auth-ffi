@@ -58,6 +58,13 @@ dart pub add 'oxi_auth_verify@{git:{url: https://github.com/NDDev-Technocracy-Op
 OXI_AUTH_VERIFY_PREFIX=/opt/oxi-auth-verify R CMD INSTALL oxiauthverify_0.4.0.tar.gz
 ```
 
+For projects that install Python and TypeScript directly from GitHub Releases, the pinned download commands are also available. Use the local paths above to install the exact bytes you verified.
+
+```sh
+uv pip install https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v0.4.0/oxi_auth_verify-0.4.0-py3-none-any.whl
+bun add https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v0.4.0/oxi-auth-verify-0.4.0.tgz
+```
+
 ## Quick Start in C23
 
 ```c
