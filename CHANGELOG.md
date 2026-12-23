@@ -14,6 +14,7 @@ Renamed to **`oxi-auth-verify`** as part of the **oxi** open-source family (`oxi
   - Mojo module: `bindings/mojo/oxi_auth_verify.mojo` resolving `OXI_AUTH_VERIFY_LIB` (fallback `NDDEV_AUTH_VERIFY_LIB`) and `liboxi_auth_verify.*`.
   - Pure native verifiers: Go (`github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/bindings/go`), Python (`oxi-auth-verify` `0.4.0`), and TypeScript (`oxi-auth-verify` `0.4.0` for Bun 1.5+ and Node 24+).
 - **Deprecated compatibility surface (planned removal in `1.0.0`):**
+  - Rust clients can keep `nddev-auth-verifier-core` and their `nddev_auth_verifier_core` imports when upgrading to `0.4.0`. The deprecated crate re-exports the types and functions of `oxi-auth-verify-core` and will remain available throughout `0.x`. The published `0.3.0` release is unchanged.
   - `liboxi_auth_verify` continues to export all 7 `nddev_auth_v1_*` functions alongside `oxi_auth_verify_v1_*` (14 exported symbols total, ABI 1.2 / `0x00010002`), delegating directly to `oxi_auth_verify_v1_*`.
   - `include/nddev_auth.h` and `bindings/cpp23/include/nddev_auth.hpp` remain shipped alongside `oxi_auth_verify.h` and `oxi_auth_verify.hpp` so 0.3.0 C and C++23 code continues to compile and link without modification.
   - `NDDEV_AUTH_VERIFY_LIB` (Dart, Mojo), `NDDEV_AUTH_PREFIX` (R), `nddev_auth_*` R functions, and `libnddev_auth_verify.*` filename fallbacks remain supported throughout `0.x` and are scheduled for removal in **`1.0.0`**.

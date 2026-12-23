@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/auth-verifier-core",
+    "crates/auth-verifier-core-compat",
     "crates/auth-verifier",
     "crates/auth-ffi",
     "crates/auth-rule-switch",
