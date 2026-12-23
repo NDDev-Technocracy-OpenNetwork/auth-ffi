@@ -2,6 +2,8 @@ Part of the **oxi** open-source family ([oxi-auth](https://github.com/NDDev-Tech
 
 # oxi-auth-verify
 
+Start with the [project map and deployment checklist](docs/project-map.md). The [0.4.0 release](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/tag/v0.4.0) is the verifier used with [Oxi Auth 1.0.0](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth/releases/tag/v1.0.0). The two projects are versioned independently.
+
 [![CI](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/actions/workflows/ci.yaml/badge.svg)](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/actions/workflows/ci.yaml)
 [![Release](https://img.shields.io/github/v/release/NDDev-Technocracy-OpenNetwork/oxi-auth-verify)](https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
@@ -29,23 +31,25 @@ It does not say what the caller may do, and it cannot know that a token was revo
 | **R** | `oxiauthverify` (`bindings/r`) | Registered `.Call` C shim over C ABI | [`docs/connect-r.md`](docs/connect-r.md) | [`examples/r/`](examples/r) | Linux x86_64 (R 4.6.2) |
 | **Mojo** | `oxi_auth_verify.mojo` (`bindings/mojo`) | `OwnedDLHandle` / `external_call` over C ABI | [`docs/connect-mojo.md`](docs/connect-mojo.md) | [`examples/mojo/`](examples/mojo) | Linux x86_64 (Mojo 1.3.0) |
 
-## One-Command Installation
+## Installation
+
+For binary and language archives, [download and verify the release files](docs/project-map.md#verify-the-release) in a clean directory before using the commands below. Choose the archive for your platform.
 
 ```sh
 # Rust (add to Cargo.toml)
 cargo add oxi-auth-verify --git https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify --tag v0.4.0 --features axum
 
 # C23 / C++23 / Mojo (prebuilt release archive for Linux x86_64; see Releases for ARM64/macOS/Windows)
-curl -fsSL https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v0.4.0/oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz
+tar -xzf oxi-auth-verify-v0.4.0-x86_64-unknown-linux-gnu.tar.gz
 
 # Go (1.27+)
 go get github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/bindings/go@v0.4.0
 
 # Python (3.13+, wheel from Releases)
-uv pip install https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v0.4.0/oxi_auth_verify-0.4.0-py3-none-any.whl
+uv pip install ./oxi_auth_verify-0.4.0-py3-none-any.whl
 
 # TypeScript (Bun 1.5+ / Node 24+, .tgz from Releases)
-bun add https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify/releases/download/v0.4.0/oxi-auth-verify-0.4.0.tgz
+bun add ./oxi-auth-verify-0.4.0.tgz
 
 # Dart (3.11+ servers & CLI tools; pair with liboxi_auth_verify from Releases)
 dart pub add 'oxi_auth_verify@{git:{url: https://github.com/NDDev-Technocracy-OpenNetwork/oxi-auth-verify, ref: v0.4.0, path: bindings/dart}}'
