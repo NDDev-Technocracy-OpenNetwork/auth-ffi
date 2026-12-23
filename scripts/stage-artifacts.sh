@@ -8,10 +8,12 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGET_DIR="${CARGO_TARGET_DIR:-${ROOT_DIR}/target}/${PROFILE}"
 LIB_DIR="${OUT_DIR}/lib"
 INC_DIR="${OUT_DIR}/include"
+MOJO_DIR="${OUT_DIR}/mojo"
 
-mkdir -p "${LIB_DIR}" "${INC_DIR}"
+mkdir -p "${LIB_DIR}" "${INC_DIR}" "${MOJO_DIR}"
 cp "${ROOT_DIR}/include/nddev_auth.h" "${INC_DIR}/nddev_auth.h"
 cp "${ROOT_DIR}/bindings/cpp23/include/nddev_auth.hpp" "${INC_DIR}/nddev_auth.hpp"
+cp "${ROOT_DIR}/bindings/mojo/nddev_auth.mojo" "${MOJO_DIR}/nddev_auth.mojo"
 
 case "$(uname -s)" in
   Linux*)

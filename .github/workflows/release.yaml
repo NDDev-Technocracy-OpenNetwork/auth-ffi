@@ -60,6 +60,7 @@ jobs:
           PKG_DIR="auth-ffi-${TAG}-${{ matrix.target }}"
           ./scripts/stage-artifacts.sh release "${PKG_DIR}"
           cmp -s bindings/cpp23/include/nddev_auth.hpp "${PKG_DIR}/include/nddev_auth.hpp"
+          test -s "${PKG_DIR}/mojo/nddev_auth.mojo"
           cp LICENSE README.md CHANGELOG.md "${PKG_DIR}/"
           cp -r vectors docs "${PKG_DIR}/"
           ABS_PKG_DIR="$(pwd)/${PKG_DIR}"
@@ -94,9 +95,10 @@ jobs:
           $ErrorActionPreference = "Stop"
           $tag = $env:GITHUB_REF_NAME -replace "/", "-"
           $pkgDir = "auth-ffi-${tag}-${{ matrix.target }}"
-          New-Item -ItemType Directory -Force -Path "$pkgDir/include", "$pkgDir/lib", "release-assets" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$pkgDir/include", "$pkgDir/lib", "$pkgDir/mojo", "release-assets" | Out-Null
           Copy-Item include/nddev_auth.h "$pkgDir/include/nddev_auth.h"
           Copy-Item bindings/cpp23/include/nddev_auth.hpp "$pkgDir/include/nddev_auth.hpp"
+          Copy-Item bindings/mojo/nddev_auth.mojo "$pkgDir/mojo/nddev_auth.mojo"
           Copy-Item target/release/nddev_auth_verify.dll "$pkgDir/lib/nddev_auth_verify.dll"
           Copy-Item target/release/nddev_auth_verify.dll.lib "$pkgDir/lib/nddev_auth_verify.dll.lib"
           Copy-Item LICENSE, README.md, CHANGELOG.md "$pkgDir/"

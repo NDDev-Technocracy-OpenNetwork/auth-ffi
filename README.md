@@ -17,7 +17,7 @@ It does not say what the caller may do, and it cannot know that a token was revo
 | C23, C++23 | [`include/`](include), [`bindings/cpp23/`](bindings/cpp23) | Linux x86_64 and ARM, macOS, Windows |
 | Dart 3.14.5 | [`bindings/dart/`](bindings/dart) | Linux x86_64 and ARM, macOS, Windows |
 | R 4.6.2 | [`bindings/r/`](bindings/r) | Linux x86_64 |
-| Mojo 1.3.0 | [`bindings/mojo/`](bindings/mojo) | Linux x86_64 |
+| Mojo 1.3.0 | [`bindings/mojo/`](bindings/mojo), [`docs/connect-mojo.md`](docs/connect-mojo.md) | Linux x86_64 |
 
 Every one of them is tested with the whole set of tokens and gives the same answers and reasons.
 
@@ -187,7 +187,7 @@ let caller = verify_access_token(token, &policy, |kid| keys.get(kid), now)?;
 - `bindings/cpp23/` — Header-only C++23 move-only RAII wrapper (`std::span`, `std::expected`) & test suite
 - `bindings/r/` — R package with registered `.Call` C shim (`EXTPTRSXP` wrapping `uint64_t`) & test suite
 - `bindings/dart/` — Dart package for servers and tools (`package:ffi`, `NativeFinalizer`) & test suite
-- `bindings/mojo/` — Mojo 1.3 CPU host binding (`std.ffi.external_call`, `OwnedDLHandle`, contiguous `UInt8` buffers) & test suite. `AuthVerifier` methods are declared `raises`: they raise if a library symbol cannot be resolved, while verification failures are still returned as status codes.
+- `bindings/mojo/` — Mojo 1.3 CPU host binding (`std.ffi.external_call`, `OwnedDLHandle`, contiguous `UInt8` buffers) & test suite. `AuthVerifier` methods are declared `raises`: they raise if a library symbol cannot be resolved, while verification failures are still returned as status codes. See [`docs/connect-mojo.md`](docs/connect-mojo.md) and [`examples/mojo/`](examples/mojo).
 
 ## Building & Testing Locally
 

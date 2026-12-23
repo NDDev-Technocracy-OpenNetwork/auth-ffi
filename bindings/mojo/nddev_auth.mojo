@@ -103,7 +103,12 @@ struct AuthVerifier(Movable):
     def __init__(out self, lib_path: String, policy_json: String) raises:
         var lib = OwnedDLHandle(lib_path)
         var abi_fn = lib.get_function[UInt32]("nddev_auth_v1_abi_version")
-        if abi_fn() != NDDEV_AUTH_V1_ABI_VERSION:
+        var abi_ver = abi_fn()
+        var major = abi_ver >> 16
+        var minor = abi_ver & 0xFFFF
+        var expected_major = NDDEV_AUTH_V1_ABI_VERSION >> 16
+        var expected_minor = NDDEV_AUTH_V1_ABI_VERSION & 0xFFFF
+        if major != expected_major or minor < expected_minor:
             raise Error("unexpected nddev_auth_v1 ABI version")
 
         var policy_bytes = _string_to_utf8_bytes(policy_json)
@@ -120,6 +125,49 @@ struct AuthVerifier(Movable):
 
         self._lib = lib^
         self._handle = raw_handle
+
+    @staticmethod
+    def open_https(
+        lib_path: String,
+        issuer: String,
+        audience: String,
+        jwks_uri: String,
+        allowed_principal_kinds: List[String],
+        tls_ca_pem: String = "",
+        ca_cert_path: String = "",
+        required_tenant_id: String = "",
+        required_place_id: String = "",
+        jwks_refresh_interval_secs: Int = 0,
+        jwks_hard_ttl_secs: Int = 0,
+        unknown_kid_refresh_cooldown_secs: Int = 0,
+    ) raises -> AuthVerifier:
+        """Opens a verifier configured for HTTPS TLS 1.3 JWKS discovery and key rotation.
+
+        Pass either `tls_ca_pem` (inline PEM root certificates) or `ca_cert_path`
+        (path to a PEM CA bundle file, such as `AUTH_CA_CERT`), or leave both empty
+        to trust the built-in public WebPKI roots.
+        """
+        if tls_ca_pem.byte_length() > 0 and ca_cert_path.byte_length() > 0:
+            raise Error("specify either tls_ca_pem or ca_cert_path, not both")
+        var pem: String
+        if ca_cert_path.byte_length() > 0:
+            with open(ca_cert_path, "r") as f:
+                pem = f.read()
+        else:
+            pem = tls_ca_pem
+        var policy = build_https_policy(
+            issuer=issuer,
+            audience=audience,
+            jwks_uri=jwks_uri,
+            allowed_principal_kinds=allowed_principal_kinds,
+            tls_ca_pem=pem,
+            required_tenant_id=required_tenant_id,
+            required_place_id=required_place_id,
+            jwks_refresh_interval_secs=jwks_refresh_interval_secs,
+            jwks_hard_ttl_secs=jwks_hard_ttl_secs,
+            unknown_kid_refresh_cooldown_secs=unknown_kid_refresh_cooldown_secs,
+        )
+        return AuthVerifier(lib_path, policy)
 
     def abi_version(self) raises -> UInt32:
         var abi_fn = self._lib.get_function[UInt32]("nddev_auth_v1_abi_version")
@@ -180,6 +228,98 @@ struct AuthVerifier(Movable):
                 _ = close_fn(self._handle)
             except:
                 pass
+
+
+def build_https_policy(
+    issuer: String,
+    audience: String,
+    jwks_uri: String,
+    allowed_principal_kinds: List[String],
+    tls_ca_pem: String = "",
+    required_tenant_id: String = "",
+    required_place_id: String = "",
+    jwks_refresh_interval_secs: Int = 0,
+    jwks_hard_ttl_secs: Int = 0,
+    unknown_kid_refresh_cooldown_secs: Int = 0,
+) raises -> String:
+    """Builds a strict UTF-8 JSON policy for HTTPS TLS 1.3 JWKS verification."""
+    var out = String('{"issuer":')
+    out += _json_quote(issuer)
+    out += ',"audience":'
+    out += _json_quote(audience)
+    out += ',"allowed_principal_kinds":['
+    for i in range(len(allowed_principal_kinds)):
+        if i > 0:
+            out += ","
+        out += _json_quote(allowed_principal_kinds[i])
+    out += '],"jwks_uri":'
+    out += _json_quote(jwks_uri)
+    if tls_ca_pem.byte_length() > 0:
+        out += ',"tls_ca_pem":'
+        out += _json_quote(tls_ca_pem)
+    if required_tenant_id.byte_length() > 0:
+        out += ',"required_tenant_id":'
+        out += _json_quote(required_tenant_id)
+    if required_place_id.byte_length() > 0:
+        out += ',"required_place_id":'
+        out += _json_quote(required_place_id)
+    if jwks_refresh_interval_secs > 0:
+        out += ',"jwks_refresh_interval_secs":'
+        out += String(jwks_refresh_interval_secs)
+    if jwks_hard_ttl_secs > 0:
+        out += ',"jwks_hard_ttl_secs":'
+        out += String(jwks_hard_ttl_secs)
+    if unknown_kid_refresh_cooldown_secs > 0:
+        out += ',"unknown_kid_refresh_cooldown_secs":'
+        out += String(unknown_kid_refresh_cooldown_secs)
+    out += "}"
+    return out^
+
+
+def _hex_nibble(v: UInt8) -> UInt8:
+    if v < 10:
+        return 48 + v
+    return 87 + v
+
+
+def _json_quote(s: String) raises -> String:
+    var raw = s.as_bytes()
+    var out = List[UInt8](capacity=len(raw) + 2)
+    out.append(34)  # '"'
+    for i in range(len(raw)):
+        var b = raw[i]
+        if b == 34:  # '"'
+            out.append(92)
+            out.append(34)
+        elif b == 92:  # '\\'
+            out.append(92)
+            out.append(92)
+        elif b == 8:  # '\b'
+            out.append(92)
+            out.append(98)
+        elif b == 12:  # '\f'
+            out.append(92)
+            out.append(102)
+        elif b == 10:  # '\n'
+            out.append(92)
+            out.append(110)
+        elif b == 13:  # '\r'
+            out.append(92)
+            out.append(114)
+        elif b == 9:  # '\t'
+            out.append(92)
+            out.append(116)
+        elif b < 32:
+            out.append(92)  # '\\'
+            out.append(117)  # 'u'
+            out.append(48)  # '0'
+            out.append(48)  # '0'
+            out.append(_hex_nibble((b >> 4) & 0x0F))
+            out.append(_hex_nibble(b & 0x0F))
+        else:
+            out.append(b)
+    out.append(34)  # '"'
+    return String(from_utf8=out)
 
 
 def _string_to_utf8_bytes(s: String) -> List[UInt8]:

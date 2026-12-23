@@ -283,11 +283,15 @@ jobs:
         run: |
           cargo build --release -p nddev-auth-ffi --locked
           ./scripts/stage-artifacts.sh release dist
+          cmp -s bindings/mojo/nddev_auth.mojo dist/mojo/nddev_auth.mojo
 
       - name: Run Mojo binding test
         run: |
           mojo --version
           make -C bindings/mojo test
+
+      - name: Run Mojo protected service example test
+        run: make -C examples/mojo test
 
   dart-binding:
     name: Dart Binding (Linux x86_64)
