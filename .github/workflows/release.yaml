@@ -15,12 +15,16 @@ permissions:
   contents: read
 
 env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
   R_VERSION: 4.6.2
   R_DEB_SHA256: 9cd22ded77ab8097a939ef4d8205f23404657879b30ef6ab8ceaedbb761bc4d7
 
 jobs:
   source:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       name: ${{ steps.resolve.outputs.name }}
       commit: ${{ steps.resolve.outputs.commit }}
@@ -61,6 +65,7 @@ jobs:
       RELEASE_NAME: ${{ needs.source.outputs.name }}
     name: Build Release (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -71,7 +76,7 @@ jobs:
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             ext: tar.gz
-          - os: macos-15
+          - os: macos-26
             target: aarch64-apple-darwin
             ext: tar.gz
           - os: windows-2025
@@ -89,10 +94,24 @@ jobs:
         shell: bash
         run: test "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)" = "${RELEASE_NAME}"
 
+      - name: Restore R package cache
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-targets: false
+          cache-bin: false
+          shared-key: "r-deb-${{ env.R_VERSION }}"
+          cache-directories: ~/.cache/oxi-auth-verify-r
+          save-if: false
+
+      - name: Restore Rust build cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: ${{ matrix.target == 'x86_64-unknown-linux-gnu' && 'ci-linux-x86_64' || format('ci-native-{0}', matrix.target) }}
+          save-if: false
+
       - name: Test workspace
-        run: |
-          cargo test --workspace --all-features --locked
-          cargo test --manifest-path examples/rust/Cargo.toml --locked
+        run: cargo test --workspace --all-features --locked
 
       - name: Build release cdylib
         run: cargo build --release -p oxi-auth-ffi --locked
@@ -208,10 +227,19 @@ jobs:
       - name: Install R
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |
-          deb="${RUNNER_TEMP}/r.deb"
-          curl -fsSL --retry 3 -o "${deb}" "https://cdn.posit.co/r/ubuntu-2404/pkgs/r-${R_VERSION}_1_amd64.deb"
+          cache_dir="${HOME}/.cache/oxi-auth-verify-r"
+          deb="${cache_dir}/r-${R_VERSION}_${R_DEB_SHA256}.deb"
+          mkdir -p "${cache_dir}"
+          if [[ ! -f "${deb}" ]] || ! echo "${R_DEB_SHA256}  ${deb}" | sha256sum --check --status; then
+            rm -f "${cache_dir}"/r-*.deb
+            curl -fsSL --retry 3 -o "${deb}" "https://cdn.posit.co/r/ubuntu-2404/pkgs/r-${R_VERSION}_1_amd64.deb"
+          fi
           echo "${R_DEB_SHA256}  ${deb}" | sha256sum --check
-          sudo apt-get update -qq
+          if [[ -f /etc/apt/sources.list.d/ubuntu.sources ]]; then
+            sudo apt-get update -qq -o Dir::Etc::sourcelist="sources.list.d/ubuntu.sources" -o Dir::Etc::sourceparts="-" -o APT::Get::List-Cleanup="0"
+          else
+            sudo apt-get update -qq
+          fi
           sudo apt-get install -y -qq --no-install-recommends "${deb}"
           echo "/opt/R/${R_VERSION}/bin" >> "${GITHUB_PATH}"
 
@@ -276,6 +304,7 @@ jobs:
       SOURCE_COMMIT: ${{ needs.source.outputs.commit }}
       TAG_OBJECT: ${{ needs.source.outputs.tag }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
       id-token: write

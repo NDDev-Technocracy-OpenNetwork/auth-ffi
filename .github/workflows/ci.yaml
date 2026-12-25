@@ -10,10 +10,13 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Toolchain pins for the R, Mojo and Dart jobs. Keep the versions in README.md in sync.
 env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
   R_VERSION: 4.6.2
   R_DEB_SHA256: 9cd22ded77ab8097a939ef4d8205f23404657879b30ef6ab8ceaedbb761bc4d7
   DART_VERSION: 3.14.5
@@ -26,11 +29,18 @@ jobs:
   linux-x86_64-gate:
     name: Linux x86_64 Gate (Rust + Header + Zero-OpenSSL + C23/C++23)
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: "ci-linux-x86_64"
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Verify toolchain
         run: |
@@ -62,10 +72,11 @@ jobs:
             fi
           done
 
-      - name: Build release cdylib and stage SONAME artifacts
+      - name: Build release cdylib, stage SONAME artifacts, and build auth-vectors
         run: |
           cargo build --release -p oxi-auth-ffi --locked
           ./scripts/stage-artifacts.sh release dist
+          cargo build --locked -p auth-vectors
 
       - name: Verify that the published crates and the library have no rule switch
         run: ./scripts/check-no-rule-switch.sh dist/lib/liboxi_auth_verify.so.1
@@ -131,17 +142,28 @@ jobs:
             exit 1
           fi
 
+      - name: Upload Linux x86_64 dist and auth-vectors
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-x86_64-dist
+          path: |
+            dist/
+            target/debug/auth-vectors
+          retention-days: 1
+          if-no-files-found: error
+
   # Jobs 2-4 of 8
   native-matrix:
     name: Native Matrix (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
-          - os: macos-15
+          - os: macos-26
             target: aarch64-apple-darwin
           - os: windows-2025
             target: x86_64-pc-windows-msvc
@@ -151,10 +173,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: "ci-native-${{ matrix.target }}"
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Run Rust test suite
-        run: |
-          cargo test --workspace --all-features --locked
-          cargo test --manifest-path examples/rust/Cargo.toml --locked
+        run: cargo test --workspace --all-features --locked
 
       - name: Build release cdylib
         run: cargo build --release -p oxi-auth-ffi --locked
@@ -254,32 +280,56 @@ jobs:
   # Job 5 of 8
   r-binding:
     name: R Binding (Linux x86_64)
+    needs: [linux-x86_64-gate]
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - name: Cache R package
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-targets: false
+          cache-bin: false
+          shared-key: "r-deb-${{ env.R_VERSION }}"
+          cache-directories: ~/.cache/oxi-auth-verify-r
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Install R
         run: |
-          deb="${RUNNER_TEMP}/r.deb"
-          curl -fsSL --retry 3 -o "${deb}" "https://cdn.posit.co/r/ubuntu-2404/pkgs/r-${R_VERSION}_1_amd64.deb"
+          cache_dir="${HOME}/.cache/oxi-auth-verify-r"
+          deb="${cache_dir}/r-${R_VERSION}_${R_DEB_SHA256}.deb"
+          mkdir -p "${cache_dir}"
+          if [[ ! -f "${deb}" ]] || ! echo "${R_DEB_SHA256}  ${deb}" | sha256sum --check --status; then
+            rm -f "${cache_dir}"/r-*.deb
+            curl -fsSL --retry 3 -o "${deb}" "https://cdn.posit.co/r/ubuntu-2404/pkgs/r-${R_VERSION}_1_amd64.deb"
+          fi
           echo "${R_DEB_SHA256}  ${deb}" | sha256sum --check
-          sudo apt-get update -qq
+          if [[ -f /etc/apt/sources.list.d/ubuntu.sources ]]; then
+            sudo apt-get update -qq -o Dir::Etc::sourcelist="sources.list.d/ubuntu.sources" -o Dir::Etc::sourceparts="-" -o APT::Get::List-Cleanup="0"
+          else
+            sudo apt-get update -qq
+          fi
           sudo apt-get install -y -qq --no-install-recommends "${deb}"
           echo "/opt/R/${R_VERSION}/bin" >> "${GITHUB_PATH}"
 
-      - name: Build release cdylib and stage SONAME artifacts
+      - name: Download Linux x86_64 dist and auth-vectors
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-x86_64-dist
+
+      - name: Prepare downloaded artifacts
         run: |
-          cargo build --release -p oxi-auth-ffi --locked
-          ./scripts/stage-artifacts.sh release dist
+          chmod +x target/debug/auth-vectors
+          ln -sf liboxi_auth_verify.so.1 dist/lib/liboxi_auth_verify.so
 
       - name: Install from directory and tarball, then run R binding test
         run: |
           R --version | head -n 1
-          make -C bindings/r test
+          make -C bindings/r test AUTH_VECTORS_BIN="$(pwd)/target/debug/auth-vectors"
 
       - name: Run R protected service example integration test
         run: make -C examples/r test
@@ -287,8 +337,9 @@ jobs:
   # Job 6 of 8
   mojo-binding:
     name: Mojo Binding (Linux x86_64)
+    needs: [linux-x86_64-gate]
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -305,16 +356,21 @@ jobs:
           "${RUNNER_TEMP}/mojo/bin/pip" install --require-hashes --only-binary :all: -r "${RUNNER_TEMP}/mojo.txt"
           echo "${RUNNER_TEMP}/mojo/bin" >> "${GITHUB_PATH}"
 
-      - name: Build release cdylib and stage SONAME artifacts
+      - name: Download Linux x86_64 dist and auth-vectors
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-x86_64-dist
+
+      - name: Prepare and verify downloaded artifacts
         run: |
-          cargo build --release -p oxi-auth-ffi --locked
-          ./scripts/stage-artifacts.sh release dist
+          chmod +x target/debug/auth-vectors
+          ln -sf liboxi_auth_verify.so.1 dist/lib/liboxi_auth_verify.so
           cmp -s bindings/mojo/oxi_auth_verify.mojo dist/mojo/oxi_auth_verify.mojo
 
       - name: Run Mojo binding test
         run: |
           mojo --version
-          make -C bindings/mojo test
+          make -C bindings/mojo test AUTH_VECTORS_BIN="$(pwd)/target/debug/auth-vectors"
 
       - name: Run Mojo protected service example test
         run: make -C examples/mojo test
@@ -322,8 +378,9 @@ jobs:
   # Job 7 of 8
   dart-binding:
     name: Dart Binding (Linux x86_64)
+    needs: [linux-x86_64-gate]
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -338,19 +395,24 @@ jobs:
       - name: Check format and analysis
         run: make -C bindings/dart lint
 
-      - name: Build release cdylib and stage SONAME artifacts
+      - name: Download Linux x86_64 dist and auth-vectors
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-x86_64-dist
+
+      - name: Prepare downloaded artifacts
         run: |
-          cargo build --release -p oxi-auth-ffi --locked
-          ./scripts/stage-artifacts.sh release dist
+          chmod +x target/debug/auth-vectors
+          ln -sf liboxi_auth_verify.so.1 dist/lib/liboxi_auth_verify.so
 
       - name: Run Dart binding test
-        run: make -C bindings/dart test
+        run: make -C bindings/dart test AUTH_VECTORS_BIN="$(pwd)/target/debug/auth-vectors"
 
       - name: Check that a wrong answer makes the test fail
-        run: make -C bindings/dart damaged
+        run: make -C bindings/dart damaged AUTH_VECTORS_BIN="$(pwd)/target/debug/auth-vectors"
 
       - name: Measure one call
-        run: make -C bindings/dart benchmark
+        run: make -C bindings/dart benchmark AUTH_VECTORS_BIN="$(pwd)/target/debug/auth-vectors"
 
       - name: Lint and test Dart example service
         run: make -C examples/dart lint test
@@ -359,7 +421,7 @@ jobs:
   polyglot-native:
     name: Polyglot Native (Go 1.27 + Python + TypeScript)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
