@@ -1,5 +1,6 @@
 # Needs `dart` on PATH and a staged ../../dist.
 ROOT := $(abspath ../..)
+AUTH_VECTORS_BIN ?= cargo run --manifest-path $(ROOT)/Cargo.toml --locked -p auth-vectors --
 ifeq ($(shell uname -s),Darwin)
   LIB_FILE ?= $(ROOT)/dist/lib/liboxi_auth_verify.1.dylib
 else
@@ -17,7 +18,7 @@ lint: packages
 
 # Some of the tokens expire after a minute, so this comes right before a test.
 live:
-	cargo run --manifest-path $(ROOT)/Cargo.toml --locked -p auth-vectors -- --live live
+	$(AUTH_VECTORS_BIN) --live live
 
 test: clean packages live
 	OXI_AUTH_VERIFY_LIB=$(LIB_FILE) OXI_AUTH_LIVE=live dart test
